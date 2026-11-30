@@ -1,0 +1,31 @@
+spring:
+  application:
+    name: healthbridge
+  config:
+    import: "optional:file:./.env[.properties]"
+  datasource:
+    url: "jdbc:postgresql://${POSTGRES_HOST:127.0.0.1}:${POSTGRES_PORT:5432}/${POSTGRES_DB:healthbridge}"
+    username: "${POSTGRES_USER:healthbridge}"
+    password: "${POSTGRES_PASSWORD}"
+    hikari:
+      connection-timeout: 3000
+      validation-timeout: 1000
+
+server:
+  port: ${SERVER_PORT:8080}
+
+management:
+  endpoints:
+    web:
+      base-path: /api/v1
+      discovery:
+        enabled: false
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      show-components: never
+  health:
+    db:
+      enabled: true
