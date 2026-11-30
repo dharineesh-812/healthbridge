@@ -2,7 +2,7 @@
 
 ## Product scope
 
-HealthBridge coordinates healthcare discovery, doctor matching, appointments, insurance eligibility, medical records, patient-controlled research consent, and de-identified analytics. Notifications, audit events, and asynchronous processing support those workflows as they are introduced. The current implementation milestone covers the backend foundation. The identity, profile, administration, and frontend requirements make up the remainder of Stage 1.
+HealthBridge coordinates healthcare discovery, doctor matching, appointments, insurance eligibility, medical records, patient-controlled research consent, and de-identified analytics. The current app includes the backend foundation and a public frontend with live service status. Identity, profile, and administrator verification are the remaining Stage 1 prerequisites for discovery.
 
 ## Architecture and stack
 
@@ -13,7 +13,8 @@ The backend runs as one Spring Boot deployable with one PostgreSQL database. Jav
 | Foundation | Java 21, Spring Boot 3, Spring Web, Actuator, Spring JDBC, Maven Wrapper |
 | Database | PostgreSQL 17, PostgreSQL JDBC driver, Flyway |
 | Identity and API documentation | Spring Security, BCrypt, JWT, Spring Data JPA, Hibernate schema validation, Jakarta Bean Validation, Springdoc OpenAPI |
-| Frontend | React, TypeScript, Vite, Tailwind CSS, shadcn/ui, React Router, Axios, TanStack Query, React Hook Form, Zod |
+| Frontend foundation | React, TypeScript, Vite, Tailwind CSS, Axios, TanStack Query |
+| Planned frontend tooling | shadcn/ui, React Router, React Hook Form, Zod |
 | Development and verification | Docker Compose, Git, JUnit 5, Mockito, Testcontainers with PostgreSQL, Postman |
 | Later infrastructure | Redis for caching when needed, RabbitMQ for asynchronous processing, MinIO for object storage |
 
@@ -26,6 +27,7 @@ healthbridge/
   AGENTS.md
   README.md
   docs/ARCHITECTURE.md
+  frontend/
   pom.xml
   .mvn/wrapper/maven-wrapper.properties
   mvnw
@@ -49,6 +51,14 @@ healthbridge/
 ```
 
 The package documentation files reserve the feature boundaries. Add layer-specific subpackages when a feature has code for that layer. Actuator exposes the foundation endpoint under `/api/v1` and uses the configured data source to report PostgreSQL health. Flyway applies versioned migrations during application startup. Docker Compose runs PostgreSQL and the backend runs on the host during local development.
+
+```mermaid
+flowchart LR
+    Browser["React landing and status"] -->|"/api/v1/health"| Proxy["Vite proxy in development"]
+    Proxy --> Spring["Spring Boot Actuator"]
+    Spring --> Database[("PostgreSQL")]
+    Flyway["Flyway on startup"] --> Database
+```
 
 ## Proposed identity schema
 
@@ -82,13 +92,26 @@ The server derives permitted roles from the registration route. Public roles are
 | Profiles | `GET` and `PUT /api/v1/{patients,doctors,researchers}/me` |
 | Administration | `GET /api/v1/admin/{users,verifications}`, `PATCH /api/v1/admin/{doctors,researchers}/{id}/verification`, `PATCH /api/v1/admin/users/{id}/status` |
 
+## Stage 2 implementation plan
+
+1. Complete Stage 1 identity. Verify role and ownership checks, persisted doctor profiles, administrator approval, security regression tests, and the necessary frontend account flows.
+2. Add the hospital and specialization modules. Migrate forward with Flyway, seed the specialization catalog, and gate hospital management behind administrator permissions. Keep synthetic provider data in a development-only profile.
+3. Extend doctor profiles and introduce explicit affiliations. Backfill existing specializations, require verified affiliations for discovery, and audit changes to credentials and verification.
+4. Add planned schedules and exceptions. Serialize a doctor's writes with a database lock and reject conflicting windows across hospitals. Use IANA time zones and define how dates, recurring windows, and exception intervals affect discovery.
+5. Add provider search. Compose database queries with a single affiliation predicate for hospital, city, fee, mode, and availability. Use bounded pagination, deterministic sorting, and batch loading for card details.
+6. Add requirement matching. Keep symptom text transient, evaluate required constraints before ranking, and generate explanations from the scored affiliation. See [the matching design](DOCTOR_MATCHING.md).
+7. Connect discovery, details, matching, and role dashboards to their real endpoints. Add loading, empty, validation, and error states. Confirm visibility, ownership, concurrency, ranking, accessibility, and search behavior with automated tests and PostgreSQL Testcontainers.
+
+See [database design](DATABASE.md) and the [API contract](API.md) for current and planned interfaces.
+
 ## Future stages
 
 | Stage | Deliverables and key integrity checks |
 | --- | --- |
-| 2. Discovery and scheduling | Filter doctors and hospitals by requirements. Match doctors by specialty, location, availability, and preferences. Use transactions and database constraints to prevent double booking during booking, cancellation, and rescheduling. |
-| 3. Insurance | Verify eligibility when a patient selects a doctor or hospital. Use provider adapters behind a consistent eligibility interface. Define timeouts and explicit outcomes for unavailable providers. |
-| 4. Medical records and consent | Store protected records and account for access in audit logs. Record patient consent for approved research and enforce scope and revocation. |
-| 5. Research and analytics | Build de-identified datasets governed by consent and provide disease analytics. Audit dataset access and exports. |
+| 2. Discovery | Search verified doctors and hospitals, show planned consultation availability, and rank affiliations by patient preferences. |
+| 3. Appointments | Use transactions and database constraints to prevent double booking during booking, cancellation, and rescheduling. |
+| 4. Insurance | Verify eligibility when a patient selects a doctor or hospital. Use provider adapters behind a consistent eligibility interface. Define timeouts and explicit outcomes for unavailable providers. |
+| 5. Medical records and consent | Store protected records and account for access in audit logs. Record patient consent for approved research and enforce scope and revocation. |
+| 6. Research and analytics | Build de-identified datasets governed by consent and provide disease analytics. Audit dataset access and exports. |
 
 Add notification delivery and asynchronous event handling when features need reliable background work. Introduce infrastructure as those requirements become concrete.
