@@ -2,7 +2,7 @@
 
 ## Product scope
 
-HealthBridge coordinates healthcare discovery, doctor matching, appointments, insurance eligibility, medical records, patient-controlled research consent, and de-identified analytics. The current app includes the backend foundation and a public frontend with live service status. Identity, profile, and administrator verification are the remaining Stage 1 prerequisites for discovery.
+HealthBridge currently supports identity, verified provider discovery, preference matching, and consultation appointments. The staged roadmap includes insurance eligibility, medical records, consent, and de-identified analytics.
 
 ## Architecture and stack
 
@@ -60,9 +60,9 @@ flowchart LR
     Flyway["Flyway on startup"] --> Database
 ```
 
-## Proposed identity schema
+## Identity schema
 
-The foundation migration establishes the Flyway history. Implement the following tables with the identity milestone.
+Flyway V2 establishes the identity tables. See the migration for exact column names and constraints.
 
 | Table | Proposed columns and constraints |
 | --- | --- |
@@ -104,12 +104,14 @@ The server derives permitted roles from the registration route. Public roles are
 
 See [database design](DATABASE.md) and the [API contract](API.md) for current and planned interfaces.
 
+## Stage 3 appointment orchestration
+
+The appointment feature owns publication of consultation slots, booking and lifecycle operations, slot-specific waiting lists, and in-app notifications. It reads the Stage 2 verified affiliation view and recurring schedules, then rechecks eligibility under database locks when mutating a slot. The same transaction updates the booking, slot status, history, and notifications. PostgreSQL exclusion constraints enforce doctor and patient non-overlap. The React portal exposes patient booking, doctor operations, and administrator reporting through the versioned REST API. See the [appointment engine](APPOINTMENT_ENGINE.md) for the lock order, lifecycle and verification.
+
 ## Future stages
 
 | Stage | Deliverables and key integrity checks |
 | --- | --- |
-| 2. Discovery | Search verified doctors and hospitals, show planned consultation availability, and rank affiliations by patient preferences. |
-| 3. Appointments | Use transactions and database constraints to prevent double booking during booking, cancellation, and rescheduling. |
 | 4. Insurance | Verify eligibility when a patient selects a doctor or hospital. Use provider adapters behind a consistent eligibility interface. Define timeouts and explicit outcomes for unavailable providers. |
 | 5. Medical records and consent | Store protected records and account for access in audit logs. Record patient consent for approved research and enforce scope and revocation. |
 | 6. Research and analytics | Build de-identified datasets governed by consent and provide disease analytics. Audit dataset access and exports. |

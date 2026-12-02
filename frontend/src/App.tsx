@@ -30,7 +30,8 @@ export function App() {
             Health<span>Bridge</span>
           </a>
           <nav className="header-nav" aria-label="Main navigation">
-            <a className="header-link" href="#discovery">Care discovery</a>
+            <a className="header-link" href="/dashboard">My account</a>
+            <a className="header-link" href="/discovery/doctors">Care discovery</a>
             <a className="button button-outline" href="#system-status">
               <Activity size={16} aria-hidden="true" /> System status
             </a>
@@ -47,7 +48,7 @@ export function App() {
               HealthBridge is building a simpler way to find doctors and hospitals, compare consultation options, and plan your next step.
             </p>
             <div className="hero-actions">
-              <a href="#discovery" className="button button-primary">Explore care discovery</a>
+              <a href="/discovery/doctors" className="button button-primary">Explore care discovery</a>
             </div>
           </div>
           <img className="hero-image" src="/care-consultation.jpg" width={1448} height={1086}
@@ -58,7 +59,7 @@ export function App() {
           <div className="shell">
             <div className="section-heading">
               <div>
-                <p className="eyebrow">Coming soon</p>
+                <p className="eyebrow">Provider directory</p>
                 <h2 id="discovery-title">Explore care options</h2>
               </div>
               <p>Compare providers by the details that matter when choosing where to seek care.</p>
@@ -67,12 +68,12 @@ export function App() {
               {discoveryFeatures.map(({ title, description, icon: Icon }) => (
                 <li className="feature-card" key={title}>
                   <div className="feature-icon" aria-hidden="true"><Icon size={24} strokeWidth={1.8} /></div>
-                  <h3>{title}</h3>
+                  <h3><a href={title === 'Find doctors' ? '/discovery/doctors' : title === 'Find hospitals' ? '/discovery/hospitals' : '/discovery/match'}>{title}</a></h3>
                   <p>{description}</p>
                 </li>
               ))}
             </ul>
-            <p className="roadmap-note">Later releases will add appointment booking, insurance eligibility, and consent-based research.</p>
+            <p className="roadmap-note">Book consultations with verified providers through the doctor directory.</p>
           </div>
         </section>
 

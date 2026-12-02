@@ -1,0 +1,22 @@
+.appointment-actions, .appointment-filters, .appointment-bell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .65rem;
+  margin-block: .75rem;
+}
+.appointment-slots, .appointment-counts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: .7rem;
+  margin-block: 1rem;
+}
+.appointment-slots button span { display: block; text-transform: capitalize; }
+.portal button[aria-pressed="true"] { background: #176553; color: white; }
+.appointment-status, .appointment-counts dt { text-transform: capitalize; }
+.appointment-counts > div { padding: .75rem; background: #e7f1ed; border-radius: .5rem; }
+.appointment-counts dd { font-size: 1.5rem; font-weight: 750; }
+.appointment-table { overflow-x: auto; }
+.appointment-table table { width: 100%; border-collapse: collapse; text-align: left; }
+.appointment-table th, .appointment-table td { padding: .6rem; border-bottom: 1px solid #d5e1dc; }
+.appointment-table caption { text-align: left; font-weight: 750; }
