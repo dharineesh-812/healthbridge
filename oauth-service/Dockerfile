@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1
 FROM eclipse-temurin:21-jdk-noble@sha256:43151467884a80872f6b3683c08969a8d07188ce3d0c357da52bb7e931c350c1 AS build
 WORKDIR /build
+RUN apt-get update && apt-get install --yes --no-install-recommends unzip && rm -rf /var/lib/apt/lists/*
 COPY --chmod=755 mvnw ./
 COPY .mvn .mvn
 COPY oauth-service/pom.xml ./pom.xml
