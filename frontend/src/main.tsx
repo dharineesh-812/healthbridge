@@ -1,26 +1,28 @@
 import '@fontsource-variable/manrope';
-import '@fontsource/instrument-serif/latin-400.css';
-import '@fontsource/instrument-serif/latin-400-italic.css';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { StrictMode } from 'react';
+import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
-import { App } from './App';
-import { Portal } from './account/Portal';
-import { Directory } from './discovery/Directory';
-import { DiscoveryTools } from './discovery/Management';
-import { AppointmentNavigation, AppointmentPage, Appointments } from './appointment/AppointmentPages';
+import { BrowserRouter, Route, Routes } from 'react-router';
+import { LoadingState } from './ui/primitives';
 import './styles.css';
 
+const Landing = lazy(() => import('./App').then(module => ({ default: module.App })));
+const Directory = lazy(() => import('./discovery/Directory').then(module => ({ default: module.Directory })));
+const Account = lazy(() => import('./account/WorkspaceRoutes').then(module => ({ default: module.WorkspaceRoutes })));
 const queryClient = new QueryClient();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      {location.pathname === '/' ? <App /> : location.pathname.startsWith('/discovery/') ? <Directory /> : <Portal
-        extension={user => <><DiscoveryTools user={user} />{(user.role === 'DOCTOR' || user.role === 'ADMIN') && <Appointments role={user.role} dashboard />}</>}
-        navigation={user => <AppointmentNavigation user={user} />}
-        page={(user, path) => <AppointmentPage user={user} path={path} />}
-      />}
+      <BrowserRouter>
+        <Suspense fallback={<main className="shell"><LoadingState label="Opening HealthBridge…" /></main>}>
+          <Routes>
+            <Route index element={<Landing />} />
+            <Route path="discovery/*" element={<Directory />} />
+            <Route path="*" element={<Account />} />
+          </Routes>
+        </Suspense>
+      </BrowserRouter>
     </QueryClientProvider>
   </StrictMode>,
 );

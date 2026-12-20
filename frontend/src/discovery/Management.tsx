@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ActionForm, type User } from "../account/Portal";
+import type { User } from "../account/Portal";
+import { ActionForm } from "../ui/ActionForm";
 import { api, message } from "../account/client";
 import { Mode, Options, value, type Row } from "./Directory";
 
@@ -535,18 +536,7 @@ function Doctor({ user }: { user: User }) {
   );
 }
 export function DiscoveryTools({ user }: { user: User }) {
-  return (
-    <>
-      <nav>
-        <a href="/discovery/doctors">Find doctors</a> ·{" "}
-        <a href="/discovery/hospitals">Find hospitals</a> ·{" "}
-        <a href="/discovery/match">Match care preferences</a>
-      </nav>
-      {user.role === "ADMIN" ? (
-        <Administrator />
-      ) : user.role === "DOCTOR" ? (
-        <Doctor user={user} />
-      ) : null}
-    </>
-  );
+  if (user.role === "ADMIN") return <Administrator />;
+  if (user.role === "DOCTOR") return <Doctor user={user} />;
+  return null;
 }

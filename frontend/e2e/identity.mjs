@@ -19,10 +19,11 @@ const page = await browser.newPage();
 async function login(email, secret) {
   await page.goto(base + "/login");
   await page.getByLabel("Email", { exact: true }).fill(email);
-  await page.getByLabel("Password").fill(secret);
+    await page.getByLabel("Password", { exact: true }).fill(secret);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText(
     "dashboard",
+    { timeout: 20000 },
   );
 }
 try {
@@ -38,7 +39,7 @@ try {
       .getByLabel("Full Name", { exact: true })
       .fill("Synthetic " + role);
     await page.getByLabel("Email", { exact: true }).fill(email);
-    await page.getByLabel("Password").fill(password);
+    await page.getByLabel("Password", { exact: true }).fill(password);
     if (role === "doctor") {
       await page.getByLabel("Registration Number").fill(run);
       await page.getByLabel("Specialization").fill("General Medicine");
@@ -62,6 +63,7 @@ try {
     await page.getByLabel("Full Name").fill("Synthetic edited " + role);
     await page.getByRole("button", { name: "Save profile" }).click();
     await expect(page.getByRole("status")).toHaveText("Profile saved.");
+    await page.locator(".account-menu summary").click();
     await page.getByRole("button", { name: "Sign out" }).click();
     await expect(page).toHaveURL(/\/login$/);
   }
@@ -69,7 +71,10 @@ try {
     local.HEALTHBRIDGE_ADMIN_EMAIL,
     local.HEALTHBRIDGE_ADMIN_PASSWORD,
   );
+  await page.getByRole("link", { name: "Accounts & verification" }).click();
   for (const role of ["doctor", "researcher"]) {
+    await page.getByRole("searchbox", {name: "Search accounts"}).fill(role + "-" + run + "@example.test");
+    await page.getByRole("button", {name: "Search", exact: true}).click();
     const card = page
       .locator("article")
       .filter({ hasText: role + "-" + run + "@example.test" });

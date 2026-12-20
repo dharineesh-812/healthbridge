@@ -1,2 +1,4 @@
 /mvnw text eol=lf
 /mvnw.cmd text eol=crlf
+/infra/minio/*.sh text eol=lf
+/scripts/*.sh text eol=lf

@@ -1,0 +1,85 @@
+# Apply after compose.yaml and compose.two-service.yaml for the reviewed HTTPS release.
+services:
+  mysql:
+    image: ${HEALTHBRIDGE_MYSQL_IMAGE:-healthbridge-mysql:8.4}
+    ports: !reset []
+    restart: unless-stopped
+  postgres:
+    image: ${HEALTHBRIDGE_POSTGRES_IMAGE:-healthbridge-postgres:17-alpine}
+    ports: !reset []
+    restart: unless-stopped
+  rabbitmq:
+    image: ${HEALTHBRIDGE_RABBITMQ_IMAGE:-healthbridge-rabbitmq:4.1}
+    ports: !reset []
+    restart: unless-stopped
+  redis:
+    image: ${HEALTHBRIDGE_REDIS_IMAGE:-healthbridge-redis:7.4.12}
+    ports: !reset []
+    restart: unless-stopped
+  minio:
+    image: ${HEALTHBRIDGE_MINIO_IMAGE:-healthbridge-storage:2026-12-16}
+    ports: !reset []
+    restart: unless-stopped
+  minio-init:
+    image: ${HEALTHBRIDGE_MINIO_IMAGE:-healthbridge-storage:2026-12-16}
+  oauth-service:
+    image: ${HEALTHBRIDGE_OAUTH_IMAGE:-healthbridge-oauth:local}
+    ports: !reset []
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp:size=128m]
+    environment:
+      SPRING_PROFILES_ACTIVE: production
+      HEALTHBRIDGE_SECURE_COOKIES: 'true'
+      HEALTHBRIDGE_OAUTH_ISSUER: ${HEALTHBRIDGE_PUBLIC_URL:?Set the HTTPS public origin}
+      HEALTHBRIDGE_OAUTH_REDIRECT_URI: ${HEALTHBRIDGE_PUBLIC_URL}/login/oauth2/code/healthbridge
+      HEALTHBRIDGE_TRUSTED_PROXY_REGEX: '10\.253\.241\.11'
+  core-service:
+    image: ${HEALTHBRIDGE_CORE_IMAGE:-healthbridge-core:local}
+    ports: !reset []
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp:size=256m]
+    environment:
+      SPRING_PROFILES_ACTIVE: split-core,production
+      HEALTHBRIDGE_DATABASE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-healthbridge}
+      HEALTHBRIDGE_PUBLIC_URL: ${HEALTHBRIDGE_PUBLIC_URL}
+      HEALTHBRIDGE_OAUTH_ISSUER: ${HEALTHBRIDGE_PUBLIC_URL}
+      HEALTHBRIDGE_SECURE_COOKIES: 'true'
+      HEALTHBRIDGE_TRUSTED_PROXY_REGEX: '10\.253\.241\.11'
+  frontend:
+    image: ${HEALTHBRIDGE_FRONTEND_IMAGE:-healthbridge-frontend:two-service}
+    ports: !reset []
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp:size=32m]
+    networks: !override
+      edge: {ipv4_address: 10.253.241.11}
+  tls:
+    image: ${HEALTHBRIDGE_TLS_IMAGE:-healthbridge-tls:2.11.9}
+    build: {context: ./infra/release, dockerfile: tls.Dockerfile}
+    depends_on:
+      frontend: {condition: service_healthy}
+    environment:
+      HEALTHBRIDGE_PUBLIC_URL: ${HEALTHBRIDGE_TLS_SITE:-${HEALTHBRIDGE_PUBLIC_URL}}
+    ports:
+      - '${HEALTHBRIDGE_HTTPS_BIND:-127.0.0.1}:${HEALTHBRIDGE_HTTP_PORT:-80}:80'
+      - '${HEALTHBRIDGE_HTTPS_BIND:-127.0.0.1}:${HEALTHBRIDGE_HTTPS_PORT:-443}:443'
+    restart: unless-stopped
+    mem_limit: 256m
+    volumes: ['./infra/release/Caddyfile:/etc/caddy/Caddyfile:ro', tls-data:/data, tls-config:/config]
+    networks:
+      edge: {ipv4_address: 10.253.241.10}
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1:8081/healthz']
+      interval: 5s
+      timeout: 4s
+      retries: 12
+
+networks:
+  edge:
+    ipam:
+      config: [{subnet: 10.253.241.0/24}]
+volumes:
+  tls-data:
+  tls-config:

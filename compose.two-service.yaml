@@ -1,0 +1,123 @@
+# Use with compose.yaml after an identity migration rehearsal. Existing volume names remain unchanged.
+services:
+  mysql:
+    image: healthbridge-mysql:8.4
+    build: {context: ./infra/release, dockerfile: mysql.Dockerfile}
+    networks: [auth-db]
+  postgres:
+    image: healthbridge-postgres:17-alpine
+    build: {context: ./infra/release, dockerfile: postgres.Dockerfile}
+    networks: [core-db]
+  redis:
+    image: healthbridge-redis:7.4.12
+    build: {context: ./infra/release, dockerfile: redis.Dockerfile}
+    networks: [core-db]
+  rabbitmq:
+    image: healthbridge-rabbitmq:4.1
+    build: {context: ./infra/release, dockerfile: rabbitmq.Dockerfile}
+    networks: [core-db, identity-broker]
+  minio:
+    networks: [core-db]
+  minio-init:
+    networks: [core-db]
+
+  oauth-service:
+    profiles: [two-service]
+    image: healthbridge-oauth:local
+    build: {context: ., dockerfile: oauth-service/Dockerfile}
+    environment:
+      HEALTHBRIDGE_AUTH_DATABASE_URL: jdbc:mysql://mysql:3306/healthbridge_auth?preserveInstants=true&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true
+      HEALTHBRIDGE_AUTH_DB_USER: ${HEALTHBRIDGE_AUTH_DB_USER:-healthbridge_auth}
+      HEALTHBRIDGE_AUTH_DB_PASSWORD: ${HEALTHBRIDGE_AUTH_DB_PASSWORD:-}
+      HEALTHBRIDGE_OAUTH_ISSUER: ${HEALTHBRIDGE_OAUTH_ISSUER:-http://127.0.0.1:5173}
+      HEALTHBRIDGE_OAUTH_INTERNAL_URL: http://oauth-service:8081
+      HEALTHBRIDGE_OAUTH_REDIRECT_URI: ${HEALTHBRIDGE_OAUTH_REDIRECT_URI:-http://127.0.0.1:5173/login/oauth2/code/healthbridge}
+      HEALTHBRIDGE_OAUTH_KEYSTORE: /run/healthbridge/signing.p12
+      HEALTHBRIDGE_OAUTH_KEYSTORE_PASSWORD: ${HEALTHBRIDGE_OAUTH_KEYSTORE_PASSWORD:-}
+      HEALTHBRIDGE_OAUTH_ACTIVE_KEY: ${HEALTHBRIDGE_OAUTH_ACTIVE_KEY:-healthbridge-identity-1}
+      HEALTHBRIDGE_OAUTH_CLIENT_SECRET: ${HEALTHBRIDGE_OAUTH_CLIENT_SECRET:-}
+      HEALTHBRIDGE_CORE_INTROSPECTION_SECRET: ${HEALTHBRIDGE_CORE_INTROSPECTION_SECRET:-}
+      HEALTHBRIDGE_ADMIN_EMAIL: ${HEALTHBRIDGE_ADMIN_EMAIL:-}
+      HEALTHBRIDGE_ADMIN_PASSWORD: ${HEALTHBRIDGE_ADMIN_PASSWORD:-}
+      HEALTHBRIDGE_SECURE_COOKIES: ${HEALTHBRIDGE_SECURE_COOKIES:-false}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-}
+      RABBITMQ_VHOST: ${RABBITMQ_VHOST:-healthbridge}
+    volumes:
+      - ${HEALTHBRIDGE_OAUTH_KEYSTORE_HOST:-./.dev-runtime/two-service-signing.p12}:/run/healthbridge/signing.p12:ro
+    ports: ["127.0.0.1:${HEALTHBRIDGE_OAUTH_PORT:-8081}:8081"]
+    depends_on:
+      mysql: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+    networks: [auth-db, identity-broker, edge]
+    mem_limit: 760m
+    stop_grace_period: 35s
+
+  core-service:
+    profiles: [two-service]
+    image: healthbridge-core:local
+    build: {context: ., dockerfile: Dockerfile}
+    environment:
+      SPRING_PROFILES_ACTIVE: split-core
+      HEALTHBRIDGE_CORE_PORT: 8082
+      HEALTHBRIDGE_OAUTH_ISSUER: ${HEALTHBRIDGE_OAUTH_ISSUER:-http://127.0.0.1:5173}
+      HEALTHBRIDGE_OAUTH_JWKS_URI: http://oauth-service:8081/oauth2/jwks
+      HEALTHBRIDGE_CORE_INTROSPECTION_URI: http://oauth-service:8081/oauth2/introspect
+      HEALTHBRIDGE_CORE_INTROSPECTION_SECRET: ${HEALTHBRIDGE_CORE_INTROSPECTION_SECRET:-}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-healthbridge}
+      POSTGRES_USER: ${POSTGRES_USER:-healthbridge}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+      HEALTHBRIDGE_STAGE7_ENABLED: 'true'
+      HEALTHBRIDGE_SECURE_COOKIES: ${HEALTHBRIDGE_SECURE_COOKIES:-false}
+      HEALTHBRIDGE_INSURANCE_POLICY_KEY: ${HEALTHBRIDGE_INSURANCE_POLICY_KEY:-}
+      HEALTHBRIDGE_CLAMD_HOST: ${HEALTHBRIDGE_CLAMD_HOST:-}
+      HEALTHBRIDGE_CLAMD_PORT: ${HEALTHBRIDGE_CLAMD_PORT:-3310}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-}
+      RABBITMQ_VHOST: ${RABBITMQ_VHOST:-healthbridge}
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-}
+      MINIO_MEDICAL_RECORDS_BUCKET: ${MINIO_MEDICAL_RECORDS_BUCKET:-medical-records}
+    ports: ["127.0.0.1:${HEALTHBRIDGE_CORE_PORT:-8082}:8082"]
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1:8082/api/v1/health/readiness']
+      interval: 10s
+      timeout: 3s
+      retries: 12
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+      minio-init: {condition: service_completed_successfully}
+    networks: [core-db, identity-broker, edge]
+    mem_limit: 1250m
+    stop_grace_period: 35s
+
+  frontend:
+    profiles: [two-service]
+    image: healthbridge-frontend:two-service
+    build:
+      context: ./frontend
+      args: {VITE_HEALTHBRIDGE_TWO_SERVICE: '1'}
+    ports: ["127.0.0.1:${HEALTHBRIDGE_FRONTEND_PORT:-5173}:8080"]
+    volumes: ["./frontend/nginx.two-service.conf:/etc/nginx/conf.d/default.conf:ro"]
+    depends_on:
+      core-service: {condition: service_healthy}
+      oauth-service: {condition: service_healthy}
+    networks: [edge]
+    mem_limit: 128m
+
+networks:
+  auth-db: {internal: true}
+  core-db: {internal: true}
+  identity-broker: {internal: true}
+  edge: {}

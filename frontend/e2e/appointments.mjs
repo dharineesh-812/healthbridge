@@ -1,6 +1,10 @@
 import { chromium, expect, request } from "@playwright/test";
 import { randomBytes, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { fileURLToPath } from "node:url";
+import { splitMode, openSignIn, splitApiLogin } from "./split-auth.mjs";
 
 const base = "http://127.0.0.1:5173";
 const local = Object.fromEntries(readFileSync(new URL("../../.env", import.meta.url), "utf8")
@@ -22,6 +26,10 @@ const starts = new Date();
 starts.setUTCDate(starts.getUTCDate() + 2);
 const date = starts.toISOString().slice(0, 10);
 const weekday = starts.getUTCDay() || 7;
+const brokerOutage = process.env.HEALTHBRIDGE_SIMULATE_STAGE7_OUTAGES === "1";
+const brokerControl = command => promisify(execFile)("docker", ["compose", "--profile", "reliability",
+  "exec", "-T", "rabbitmq", "rabbitmqctl", command],
+{cwd: fileURLToPath(new URL("../..", import.meta.url)), timeout: 40000});
 
 async function session() {
   const client = await request.newContext({ baseURL: base + "/api/v1/" });
@@ -34,15 +42,18 @@ async function session() {
       return response.json();
     },
     async send(method, path, data) {
+      const registration=splitMode && path.startsWith("auth/register/") && data?.profile;
+      const requestData=registration ? {email:data.email,password:data.password} : data;
       const csrf = await this.get("auth/csrf");
-      const response = await client.fetch(path, { method, data, headers: {
+      const response = await client.fetch(path, { method, data:requestData, headers: {
         "X-XSRF-TOKEN": csrf.token, ...(token ? { Authorization: `Bearer ${token}` } : {}),
       } });
       if (!response.ok()) throw new Error(`${method} ${path} returned ${response.status()}: ${await response.text()}`);
+      if (registration) await splitApiLogin(browser,base,data.email,data.password,data.profile,path.split("/").pop());
       const body = await response.text();
       return body ? JSON.parse(body) : undefined;
     },
-    async login(email, secret) { token = (await this.send("POST", "auth/login", { email, password: secret })).accessToken; },
+    async login(email, secret) { token = splitMode ? await splitApiLogin(browser,base,email,secret) : (await this.send("POST", "auth/login", { email, password: secret })).accessToken; },
   };
 }
 
@@ -70,11 +81,11 @@ for (const role of ["owner", "waiting", "doctor", "admin"]) {
 const { owner, waiting, doctor, admin } = pages;
 
 async function login(page, email, secret = password) {
-  await page.goto(base + "/login");
+  await openSignIn(page,base);
   await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByLabel("Password", { exact: true }).fill(secret);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("dashboard");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("dashboard", { timeout: 20000 });
 }
 
 const exact = (page, role, name) => page.getByRole(role, { name, exact: true });
@@ -119,11 +130,35 @@ try {
   await slot(owner, 0).click();
   await owner.getByLabel("Consultation mode").selectOption("VIDEO");
   await exact(owner, "button", "Review appointment").click();
-  await exact(owner, "button", "Confirm appointment").click();
-  await expect(exact(owner, "heading", "Appointment confirmed")).toBeVisible();
-  const reference = await owner.getByRole("status").locator("strong").innerText();
-  await owner.goto(`${base}/appointments`);
-  await expect(card(owner, reference)).toContainText("confirmed");
+  let reference;
+  let queued = [];
+  if (brokerOutage) await brokerControl("stop_app");
+  try {
+    const before = brokerOutage ? new Set((await adminSetup.get("admin/system/outbox")).items.map(row => row.id)) : new Set();
+    await exact(owner, "button", "Confirm appointment").click();
+    await expect(exact(owner, "heading", "Appointment confirmed")).toBeVisible();
+    reference = await owner.getByRole("status").locator("strong").innerText();
+    await owner.goto(`${base}/appointments`);
+    await expect(card(owner, reference)).toContainText("confirmed");
+    if (brokerOutage) {
+      queued = (await adminSetup.get("admin/system/outbox")).items.filter(row => row.type === "BOOKING" && !before.has(row.id));
+      expect(queued).toHaveLength(2);
+      expect(queued.every(row => ["PENDING", "PROCESSING"].includes(row.state))).toBe(true);
+    }
+  } finally {
+    if (brokerOutage) await brokerControl("start_app");
+  }
+  if (brokerOutage) {
+    await expect.poll(async () => {
+      const {items} = await adminSetup.get("admin/system/outbox");
+      return queued.every(event => items.some(row => row.id === event.id && row.state === "PUBLISHED"));
+    }, {timeout: 45000}).toBe(true);
+    await owner.goto(`${base}/notifications`);
+    await expect(card(owner, reference).getByRole("heading", {name: "Appointment confirmed", exact: true}))
+      .toBeVisible({timeout: 20000});
+    await owner.goto(`${base}/appointments`);
+    console.log("Booking stayed confirmed during RabbitMQ outage, and both queued events published after recovery.");
+  }
 
   await login(doctor, doctorEmail);
   await exact(doctor, "link", "Appointments").click();
@@ -133,7 +168,7 @@ try {
   await expect(card(doctor, reference)).toBeVisible();
 
   await exact(card(owner, reference), "button", "Reschedule").click();
-  await owner.getByLabel("Consultation date").fill(date);
+  await owner.getByLabel("Consultation date", { exact: true }).fill(date);
   await expect(slot(owner, 1)).toContainText("available");
   await slot(owner, 1).click();
   await exact(owner, "button", "Review appointment").click();
@@ -142,9 +177,9 @@ try {
 
   await login(waiting, waitingEmail);
   await waiting.goto(`${base}/booking/${affiliation}`);
-  await waiting.getByLabel("Consultation date").fill(date);
+  await waiting.getByLabel("Consultation date", { exact: true }).fill(date);
   await expect(slot(waiting, 0)).toContainText("available");
-  await expect(slot(waiting, 1)).toContainText("booked");
+  await expect(slot(waiting, 1)).toContainText("Booked · Waiting list");
   await slot(waiting, 1).click();
   await exact(waiting, "button", "Join waiting list").click();
   await expect(waiting.getByText("You joined the waiting list.")).toBeVisible();
@@ -156,11 +191,15 @@ try {
   await expect(card(owner, reference)).toContainText("cancelled");
   await exact(waiting, "link", "Waiting list").click();
   await expect(waiting.getByText(/Offer expires in/)).toBeVisible();
+  await waiting.goto(base+"/notifications");
+  await expect(exact(waiting,"heading","A consultation slot is available")).toBeVisible({timeout:20000});
+  await exact(waiting,"link","Waiting list").click();
   await exact(waiting, "button", "Accept offer").click();
   await expect(waiting.getByText(/Appointment confirmed\. Reference/)).toBeVisible();
-  await waiting.getByRole("link", { name: /Notifications/ }).click();
+  await waiting.getByRole("button", { name: /Notifications/ }).click();
+  await waiting.getByRole("link", { name: "View notification history" }).click();
   await expect(exact(waiting, "heading", "A consultation slot is available")).toBeVisible();
-  await expect(exact(waiting, "heading", "Appointment confirmed")).toBeVisible();
+  await expect(exact(waiting, "heading", "Appointment confirmed")).toBeVisible({timeout:20000});
   const notice = waiting.locator("article").filter({ hasText: "A consultation slot is available" });
   await exact(notice, "button", "Mark as read").click();
   await expect(notice.getByText("Read", { exact: true })).toBeVisible();

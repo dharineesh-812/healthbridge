@@ -1,0 +1,13 @@
+
+.operations-layout { display: grid; gap: 1rem; }
+.operations-panel { padding: clamp(1rem,3vw,1.5rem); min-width: 0; }
+.operations-pair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1rem; }
+.operations-stats { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,8rem),1fr)); gap: .6rem; }
+.operations-stats > div { padding: .7rem; border-radius: var(--radius); border: 1px solid var(--line); }
+.operations-stats dt { color: var(--muted); font-size: .82rem; margin-bottom: .2rem; }
+.operations-stats dd { margin: 0; font-weight: 800; }
+.operations-list li { display: flex; gap: .6rem 1rem; align-items: center; flex-wrap: wrap; padding-block: .75rem; border-bottom: 1px solid var(--line); }
+.operations-list li > :first-child { margin-inline-end: auto; overflow-wrap: anywhere; }
+.operations-list small { display: block; color: var(--muted); }
+.operations-warning { padding: .8rem 1rem; background: #fff3da; border-inline-start: 3px solid var(--warning); border-radius: 6px; }
+@media (max-width: 51rem) { .operations-pair { grid-template-columns: minmax(0,1fr); } }

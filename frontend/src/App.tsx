@@ -1,94 +1,103 @@
-import { Activity, Building2, Compass, HeartPulse, Stethoscope } from 'lucide-react';
-import { HealthPanel } from './health/HealthPanel';
+import { useState } from "react";
+import { ArrowRight, Building2, CalendarDays, FileHeart, LockKeyhole, Menu, Search, ShieldCheck, Stethoscope } from "lucide-react";
+import { HealthPanel } from "./health/HealthPanel";
+import { Brand } from "./ui/Brand";
+import { Dialog, IconButton } from "./ui/primitives";
 
-const discoveryFeatures = [
-  {
-    title: 'Find doctors',
-    description: 'Search by specialty, city, consultation fee, and planned availability.',
-    icon: Stethoscope,
-  },
-  {
-    title: 'Find hospitals',
-    description: 'Explore verified hospitals by location and the specialties available there.',
-    icon: Building2,
-  },
-  {
-    title: 'Match by preference',
-    description: 'Compare doctors against your care preferences and see why each result appears.',
-    icon: Compass,
-  },
+const links = [
+  { title: "Find Doctors", href: "/discovery/doctors" },
+  { title: "Hospitals", href: "/discovery/hospitals" },
+  { title: "How It Works", href: "#how-it-works" },
+  { title: "Features", href: "#features" },
+];
+const features = [
+  { title: "Find the right provider", description: "Filter verified doctors by specialty, location, consultation fee, and availability.", href: "/discovery/doctors", icon: Stethoscope },
+  { title: "Explore hospitals", description: "See hospital details, affiliated doctors, and where each doctor consults.", href: "/discovery/hospitals", icon: Building2 },
+  { title: "Book and manage visits", description: "Select an available time, then manage your appointment or join a waiting list.", href: "/appointments", icon: CalendarDays },
+  { title: "Check insurance eligibility", description: "Compare simulated coverage estimates and choose insurance or self-pay.", href: "/insurance", icon: ShieldCheck },
+  { title: "Manage medical records", description: "Upload documents and view finalized notes and prescriptions in one place.", href: "/medical-records", icon: FileHeart },
+  { title: "Control who can access records", description: "Approve limited access for a doctor and revoke it from your workspace.", href: "/medical-records/access", icon: LockKeyhole },
+];
+const journey = [
+  ["Find a doctor", "Search by specialty or match by care preferences."],
+  ["Check eligibility", "Review your simulated insurance estimate."],
+  ["Book an appointment", "Choose a hospital, date, and time."],
+  ["Manage your records", "Keep documents, notes, and access decisions together."],
 ];
 
 export function App() {
-  return (
-    <>
-      <header className="site-header" id="top">
-        <a className="skip-link" href="#main">Skip to content</a>
-        <div className="shell header-content">
-          <a href="#top" className="wordmark">
-            <span className="brand-icon"><HeartPulse size={23} aria-hidden="true" /></span>
-            Health<span>Bridge</span>
-          </a>
-          <nav className="header-nav" aria-label="Main navigation">
-            <a className="header-link" href="/dashboard">My account</a>
-            <a className="header-link" href="/discovery/doctors">Care discovery</a>
-            <a className="button button-outline" href="#system-status">
-              <Activity size={16} aria-hidden="true" /> System status
-            </a>
-          </nav>
+  const [menu, setMenu] = useState(false);
+  return <div className="landing">
+    <a className="skip-link" href="#main">Skip to content</a>
+    <header className="site-header landing-header">
+      <div className="shell header-content">
+        <Brand />
+        <nav className="header-nav" aria-label="Main navigation">
+          {links.map(link => <a key={link.href} className="header-link" href={link.href}>{link.title}</a>)}
+        </nav>
+        <div className="public-actions">
+          <a className="header-link public-login" href="/login">Login</a>
+          <a className="button button-primary" href="/register">Get started</a>
+          <IconButton className="public-menu" icon={Menu} label="Open navigation" variant="quiet"
+            aria-expanded={menu} onClick={() => setMenu(true)} />
         </div>
-      </header>
-
-      <main id="main" tabIndex={-1}>
-        <section className="shell hero" aria-labelledby="hero-title">
-          <div className="hero-content">
-            <p className="eyebrow">Healthcare coordination</p>
-            <h1 id="hero-title">A clearer path <em>to better care.</em></h1>
-            <p className="hero-copy">
-              HealthBridge is building a simpler way to find doctors and hospitals, compare consultation options, and plan your next step.
-            </p>
-            <div className="hero-actions">
-              <a href="/discovery/doctors" className="button button-primary">Explore care discovery</a>
-            </div>
+      </div>
+    </header>
+    {menu && <Dialog title="Navigation" drawer close={() => setMenu(false)}>
+      <nav className="public-drawer-links" aria-label="Main navigation">
+        {links.map(link => <a key={link.href} href={link.href} onClick={() => setMenu(false)}>{link.title}</a>)}
+        <a href="/login">Login</a>
+      </nav>
+    </Dialog>}
+    <main id="main" tabIndex={-1}>
+      <section className="shell hero" aria-labelledby="hero-title">
+        <div>
+          <p className="demo-label">Portfolio demonstration · Synthetic data only</p>
+          <h1 id="hero-title">Find and manage your care</h1>
+          <p className="hero-copy">Search the provider directory, compare simulated insurance estimates, and manage appointments and medical records in your workspace.</p>
+          <div className="hero-actions">
+            <a className="button button-outline" href="/login">Sign in to your workspace <ArrowRight size={17} aria-hidden="true" /></a>
           </div>
-          <img className="hero-image" src="/care-consultation.jpg" width={1448} height={1086}
-            fetchPriority="high" alt="A physician speaking with a patient during a clinic consultation" />
-        </section>
-
-        <section className="discovery-section" id="discovery" aria-labelledby="discovery-title">
-          <div className="shell">
-            <div className="section-heading">
-              <div>
-                <p className="eyebrow">Provider directory</p>
-                <h2 id="discovery-title">Explore care options</h2>
-              </div>
-              <p>Compare providers by the details that matter when choosing where to seek care.</p>
-            </div>
-            <ul className="feature-grid">
-              {discoveryFeatures.map(({ title, description, icon: Icon }) => (
-                <li className="feature-card" key={title}>
-                  <div className="feature-icon" aria-hidden="true"><Icon size={24} strokeWidth={1.8} /></div>
-                  <h3><a href={title === 'Find doctors' ? '/discovery/doctors' : title === 'Find hospitals' ? '/discovery/hospitals' : '/discovery/match'}>{title}</a></h3>
-                  <p>{description}</p>
-                </li>
-              ))}
-            </ul>
-            <p className="roadmap-note">Book consultations with verified providers through the doctor directory.</p>
-          </div>
-        </section>
-
-        <div className="shell"><HealthPanel /></div>
-      </main>
-
-      <footer className="site-footer">
-        <div className="shell footer-inner">
-          <a href="#top" className="wordmark footer-wordmark">
-            <span className="brand-icon"><HeartPulse size={18} aria-hidden="true" /></span>
-            Health<span>Bridge</span>
-          </a>
-          <p>Healthcare coordination</p>
         </div>
-      </footer>
-    </>
-  );
+        <section className="hero-search" aria-labelledby="provider-search-title">
+          <h2 id="provider-search-title">Find a doctor</h2>
+          <form action="/discovery/doctors" role="search" aria-label="Provider directory">
+            <label htmlFor="provider-name">Doctor name</label>
+            <div className="hero-search-controls">
+              <input id="provider-name" name="name" type="search" maxLength={120} placeholder="Enter a name" />
+              <button className="button button-primary"><Search size={17} aria-hidden="true" /> Search</button>
+            </div>
+          </form>
+          <div className="hero-search-links"><a href="/discovery/doctors">Browse all doctors</a><a href="/discovery/hospitals">Browse hospitals</a></div>
+        </section>
+      </section>
+      <section className="landing-band" id="features" aria-labelledby="features-title">
+        <div className="shell">
+          <h2 id="features-title">What you can do with HealthBridge</h2>
+          <ul className="feature-grid">
+            {features.map(({ title, description, href, icon: Icon }) => <li className="feature-card" key={title}>
+              <span className="feature-icon"><Icon size={21} aria-hidden="true" /></span>
+              <h3><a href={href}>{title}</a></h3><p>{description}</p>
+            </li>)}
+          </ul>
+        </div>
+      </section>
+      <section className="shell landing-section" id="how-it-works" aria-labelledby="journey-title">
+        <h2 id="journey-title">How it works</h2>
+        <ol className="journey">{journey.map(([title, detail]) => <li key={title}>
+          <h3>{title}</h3><p>{detail}</p>
+        </li>)}</ol>
+      </section>
+      <div className="shell"><HealthPanel /></div>
+    </main>
+    <footer className="site-footer">
+      <div className="shell footer-inner">
+        <div id="about"><Brand /><p>HealthBridge is an educational demonstration of healthcare coordination. Use synthetic information and documents.</p></div>
+        <div><h2>Explore</h2><nav aria-label="Product navigation"><a href="/discovery/doctors">Find doctors</a>
+          <a href="/discovery/hospitals">Hospitals</a><a href="/dashboard">My account</a></nav></div>
+        <div id="privacy"><h2>Privacy and support</h2><p>Patients manage access through their record workspace.</p>
+          <nav aria-label="Privacy and support"><a href="/medical-records/access">Record access</a><a href="#system-status">Check service status</a></nav></div>
+      </div>
+    </footer>
+  </div>;
 }

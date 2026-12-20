@@ -2,7 +2,7 @@
 
 ## Product scope
 
-HealthBridge currently supports identity, verified provider discovery, preference matching, and consultation appointments. The staged roadmap includes insurance eligibility, medical records, consent, and de-identified analytics.
+HealthBridge currently supports identity, verified provider discovery, preference matching, consultation appointments, simulated multi-provider insurance eligibility, patient-managed medical records, and consent-governed synthetic research aggregates.
 
 ## Architecture and stack
 
@@ -13,12 +13,15 @@ The backend runs as one Spring Boot deployable with one PostgreSQL database. Jav
 | Foundation | Java 21, Spring Boot 3, Spring Web, Actuator, Spring JDBC, Maven Wrapper |
 | Database | PostgreSQL 17, PostgreSQL JDBC driver, Flyway |
 | Identity and API documentation | Spring Security, BCrypt, JWT, Spring Data JPA, Hibernate schema validation, Jakarta Bean Validation, Springdoc OpenAPI |
-| Frontend foundation | React, TypeScript, Vite, Tailwind CSS, Axios, TanStack Query |
-| Planned frontend tooling | shadcn/ui, React Router, React Hook Form, Zod |
+| Frontend foundation | React, TypeScript, Vite, Tailwind CSS, React Router, Axios, TanStack Query |
 | Development and verification | Docker Compose, Git, JUnit 5, Mockito, Testcontainers with PostgreSQL, Postman |
 | Later infrastructure | Redis for caching when needed, RabbitMQ for asynchronous processing, MinIO for object storage |
 
-The project pins Spring Boot 3.5.16 for the requested Spring Boot 3 baseline. Spring identifies it as the last open-source release in the 3.5 series. [Spring Boot 3.5.16 release notes](https://spring.io/blog/2026/06/25/spring-boot-3-5-16-available-now/)
+The release baseline is Spring Boot 4.0.11 on Java 21 with Spring Framework 7.0.12. The supported major version resolves the previously reported Spring WebMVC advisories. The Jackson 2 compatibility module preserves the current JSON contract while the application continues to use the same modular monolith architecture. [Spring Boot migration guide](https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.0-Migration-Guide)
+
+The release object store uses Silo, a maintained MinIO-compatible S3 server. The existing storage abstraction, SDK and private-bucket access rules are retained. [Storage recovery and configuration](OBJECT_STORAGE.md)
+
+The browser router loads the public, directory and authenticated workspaces independently. The authenticated workspace resolves the session, selects the role-specific route and navigation, and loads feature pages on demand. TanStack Query coordinates API state and invalidation. Shared UI primitives define status, focus and interaction behavior. Feature modules own forms, request data and mutations, and Spring enforces resource authorization. See the [frontend design system](FRONTEND_DESIGN_SYSTEM.md).
 
 ## Project layout
 
@@ -108,12 +111,51 @@ See [database design](DATABASE.md) and the [API contract](API.md) for current an
 
 The appointment feature owns publication of consultation slots, booking and lifecycle operations, slot-specific waiting lists, and in-app notifications. It reads the Stage 2 verified affiliation view and recurring schedules, then rechecks eligibility under database locks when mutating a slot. The same transaction updates the booking, slot status, history, and notifications. PostgreSQL exclusion constraints enforce doctor and patient non-overlap. The React portal exposes patient booking, doctor operations, and administrator reporting through the versioned REST API. See the [appointment engine](APPOINTMENT_ENGINE.md) for the lock order, lifecycle and verification.
 
-## Future stages
+## Stage 4 simulated insurance
+
+The insurance module owns policy registration, adapter dispatch, normalization, coverage strategies, preauthorization and administrator configuration. It reads discovery's verified affiliation and fee and persists a reusable comparison snapshot in PostgreSQL. Appointment orchestration calls a narrow insurance service inside the booking transaction to validate and attach a previously computed estimate. Spring's bounded worker pool and loopback HTTP simulator support concurrent fictional providers. See [the insurance engine](INSURANCE_ENGINE.md) for contracts and sequence diagrams.
+
+## Stage 5 medical records
+
+The medical records module owns immutable versions, document metadata and appointment-linked clinical records. MinIO stores document objects in a private dedicated bucket. Short PostgreSQL transactions protect metadata and authorization while transfers and scanning run outside transactions. A grant pins the patient-selected version and a document availability cutoff. Role-based administration exposes operational counts and category configuration. See [medical records architecture](MEDICAL_RECORDS.md) and [object storage recovery](OBJECT_STORAGE.md).
+
+## Stage 6 consent-based research
+
+The research feature owns versioned proposals, educational review, consent and protected releases. It reads a typed adult synthetic cohort and publishes fixed count bands. A bounded Spring scheduler claims PostgreSQL jobs. Project locks coordinate revisions, consent withdrawal, final publication and download authorization. Private MinIO stores the resulting aggregate, and PostgreSQL preserves scope, job state, audit and consent provenance. See [research architecture](RESEARCH_ENGINE.md).
+
+## Stage 7 performance and reliability
+
+Redis caches selected reference responses and rate-limit counters. Committed PostgreSQL generations coordinate reference invalidation across application instances. PostgreSQL also owns the transactional outbox, processing leases, and event deduplication. RabbitMQ delivers asynchronous notifications, simulated preauthorization, and research jobs. The existing domain transactions still enforce appointments, medical access, and research consent. See the [Stage 7 architecture](EVENT_DRIVEN_ARCHITECTURE.md) and [administrator operations](OBSERVABILITY.md).
+
+## Stage 8 release architecture
+
+```mermaid
+flowchart LR
+  Visitor --> TLS[Caddy and HTTPS]
+  TLS --> Edge[Nginx static SPA and API ingress]
+  Edge --> API[Spring Boot modular monolith]
+  API --> Identity[Identity and protected workspaces]
+  API --> Booking[Discovery, appointments and insurance]
+  API --> Records[Medical records and research]
+  Identity --> DB[(PostgreSQL)]
+  Booking --> DB
+  Records --> DB
+  API --> Cache[(Redis)]
+  Records --> Storage[(Private MinIO)]
+  DB --> Outbox[Outbox publisher]
+  Outbox --> Broker[(RabbitMQ)]
+  Broker --> Consumers[Consumers in the same Spring process]
+```
+
+The release Compose file separates ingress, API, and data networks. Only the optional TLS entry point serves public traffic after approval. The same-origin Nginx ingress routes `/api` to Spring Boot. The loopback preview uses a distinct Compose project and named volumes. See [release setup](DEPLOYMENT.md), [security controls](SECURITY.md), and [recovery runbook](OPERATIONS_RUNBOOK.md).
+
+## Project roadmap notes
 
 | Stage | Deliverables and key integrity checks |
 | --- | --- |
-| 4. Insurance | Verify eligibility when a patient selects a doctor or hospital. Use provider adapters behind a consistent eligibility interface. Define timeouts and explicit outcomes for unavailable providers. |
-| 5. Medical records and consent | Store protected records and account for access in audit logs. Record patient consent for approved research and enforce scope and revocation. |
-| 6. Research and analytics | Build de-identified datasets governed by consent and provide disease analytics. Audit dataset access and exports. |
+| 8. Deployment | Production deployment and pipeline work follows local Stage 7 verification. |
 
 Add notification delivery and asynchronous event handling when features need reliable background work. Introduce infrastructure as those requirements become concrete.
+# Two-service architecture candidate
+
+The current transformation introduces an OAuth Service with MySQL and a Core Service with PostgreSQL. The module boundaries and PostgreSQL healthcare workflows in the original architecture below remain relevant to Core. See [service boundaries and migration order](MICROSERVICES_ARCHITECTURE.md) and [authentication workflow](OAUTH2_SECURITY.md).

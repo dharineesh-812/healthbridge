@@ -1,6 +1,65 @@
 name: healthbridge
 
 services:
+  mysql:
+    image: mysql:8.4@sha256:2eefa37102820b382a2655dd5f0d3c237dc9e7101881cf8606f0552b134676ac
+    profiles: ["identity"]
+    environment:
+      MYSQL_ROOT_PASSWORD: ${HEALTHBRIDGE_MYSQL_ROOT_PASSWORD:-}
+      MYSQL_DATABASE: healthbridge_auth
+      MYSQL_USER: ${HEALTHBRIDGE_AUTH_DB_USER:-healthbridge_auth}
+      MYSQL_PASSWORD: ${HEALTHBRIDGE_AUTH_DB_PASSWORD:-}
+    command: ["--default-time-zone=+00:00", "--innodb-buffer-pool-size=128M"]
+    ports:
+      - "127.0.0.1:${HEALTHBRIDGE_MYSQL_PORT:-3307}:3306"
+    volumes:
+      - mysql-identity-data:/var/lib/mysql
+    mem_limit: 768m
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_PASSWORD\" mysql -h 127.0.0.1 -u \"$$MYSQL_USER\" \"$$MYSQL_DATABASE\" -e 'SELECT 1' >/dev/null"]
+      interval: 5s
+      timeout: 4s
+      retries: 30
+
+  redis:
+    image: redis:7.4.7-alpine
+    profiles: ["reliability"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      REDIS_MAX_MEMORY: ${REDIS_MAX_MEMORY:-96mb}
+    command:
+      - /bin/sh
+      - -ec
+      - 'test -n "$$REDIS_PASSWORD"; exec redis-server --requirepass "$$REDIS_PASSWORD" --maxmemory "$$REDIS_MAX_MEMORY" --maxmemory-policy noeviction --save ""'
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    mem_limit: ${REDIS_CONTAINER_MEMORY:-160m}
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -qx PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  rabbitmq:
+    image: rabbitmq:4.1.4-management
+    hostname: healthbridge-rabbit
+    profiles: ["reliability"]
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USERNAME:-}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-}
+      RABBITMQ_DEFAULT_VHOST: ${RABBITMQ_VHOST:-healthbridge}
+    ports:
+      - "127.0.0.1:${RABBITMQ_PORT:-5672}:5672"
+      - "127.0.0.1:${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
+    mem_limit: ${RABBITMQ_CONTAINER_MEMORY:-768m}
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD-SHELL", "rabbitmq-diagnostics -q check_running && rabbitmq-diagnostics -q check_port_connectivity"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+
   postgres:
     image: postgres:17
     environment:
@@ -17,5 +76,46 @@ services:
       timeout: 5s
       retries: 12
 
+  minio:
+    image: healthbridge-storage:2026-12-16
+    build: ./infra/minio
+    profiles: ["medical"]
+    entrypoint: ["/bin/sh", "/start-minio.sh"]
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-}
+      MINIO_UPDATE: "off"
+    ports:
+      - "127.0.0.1:${MINIO_PORT:-9000}:9000"
+      - "127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - minio-data:/data
+      - ./infra/minio/start.sh:/start-minio.sh:ro
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/minio/health/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  minio-init:
+    image: healthbridge-storage:2026-12-16
+    profiles: ["medical"]
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "/init-minio.sh"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-}
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-}
+      MINIO_MEDICAL_RECORDS_BUCKET: ${MINIO_MEDICAL_RECORDS_BUCKET:-medical-records}
+    volumes:
+      - ./infra/minio/initialize.sh:/init-minio.sh:ro
+
 volumes:
+  mysql-identity-data:
   postgres-data:
+  minio-data:
+  rabbitmq-data:

@@ -71,11 +71,18 @@ function Invoke-Checked($command, [string[]]$arguments) {
     if ($LASTEXITCODE -ne 0) { throw "$command failed with exit code $LASTEXITCODE." }
 }
 
+function Add-LocalSetting($name, $value) {
+    if (!(Get-Setting $name '')) {
+        Add-Content -LiteralPath (Join-Path $root '.env') -Value "$name=$value"
+        $settings[$name] = $value
+    }
+}
+
 $null = New-Item -Path $runtime -ItemType Directory -Force
 $lock = [IO.File]::Open((Join-Path $runtime 'lock'), 'OpenOrCreate', 'ReadWrite', 'None')
 Push-Location -LiteralPath $root
 try {
-    $state = [pscustomobject]@{ backend = $null; frontend = $null; postgres = $null }
+    $state = [pscustomobject]@{ backend = $null; frontend = $null; postgres = $null; minio = $null; redis = $null; rabbitmq = $null }
     if (Test-Path -LiteralPath $stateFile) { $state = Get-Content -LiteralPath $stateFile -Raw | ConvertFrom-Json }
 
     $java = if ($env:JAVA_HOME) { (Get-Item -LiteralPath (Join-Path $env:JAVA_HOME 'bin\java.exe')).FullName }
@@ -136,6 +143,69 @@ try {
         Start-Sleep -Seconds 1
     }
 
+    $minioPort = [int](Get-Setting MINIO_PORT '9000')
+    $minioConsole = [int](Get-Setting MINIO_CONSOLE_PORT '9001')
+    $localMinio = "http://127.0.0.1:$minioPort"
+    $minio = (Get-Setting MINIO_ENDPOINT $localMinio).TrimEnd('/')
+    if ($minio -eq $localMinio -or $minio -eq "http://localhost:$minioPort") {
+        Add-LocalSetting MINIO_ENDPOINT $minio
+        Add-LocalSetting MINIO_ROOT_USER ("hbroot" + [guid]::NewGuid().ToString('N').Substring(0,12))
+        Add-LocalSetting MINIO_ROOT_PASSWORD ([guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N'))
+        Add-LocalSetting MINIO_ACCESS_KEY ("hbmedical" + [guid]::NewGuid().ToString('N').Substring(0,12))
+        Add-LocalSetting MINIO_SECRET_KEY ([guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N'))
+        $docker = (Get-Command docker.exe).Source
+        $existing = @(Invoke-Checked $docker @('compose','--profile','medical','ps','-q','minio'))
+        & $docker image inspect healthbridge-storage:2026-12-16 *> $null
+        if ($LASTEXITCODE -ne 0) { Invoke-Checked $docker @('compose','--profile','medical','build','minio') }
+        if (!(Test-Port '127.0.0.1' $minioPort)) {
+            Invoke-Checked $docker @('compose','--profile','medical','up','-d','--no-recreate','--wait','--wait-timeout','100','minio')
+            $container = Invoke-Checked $docker @('compose','--profile','medical','ps','-q','minio')
+            if ($container -and !$existing) {
+                $startedAt = Invoke-Checked $docker @('inspect','--format','{{.State.StartedAt}}',$container)
+                $state | Add-Member -NotePropertyName minio -NotePropertyValue @{ Id=$container; StartedAt=$startedAt } -Force
+                Save-State
+            }
+            $existing = @($container)
+        }
+        if ($existing) { Invoke-Checked $docker @('compose','--profile','medical','run','--rm','--no-deps','minio-init') }
+    }
+    $null = Invoke-WebRequest -Uri "$minio/minio/health/ready" -UseBasicParsing -TimeoutSec 10
+
+    $stage7 = (Get-Setting HEALTHBRIDGE_STAGE7_ENABLED 'true') -eq 'true'
+    $redisHost = Get-Setting REDIS_HOST '127.0.0.1'
+    $redisPort = [int](Get-Setting REDIS_PORT '6379')
+    $rabbitHost = Get-Setting RABBITMQ_HOST '127.0.0.1'
+    $rabbitPort = [int](Get-Setting RABBITMQ_PORT '5672')
+    if ($stage7) {
+        Add-LocalSetting HEALTHBRIDGE_STAGE7_ENABLED 'true'
+        foreach ($service in @(@{Name='redis'; Address=$redisHost; Port=$redisPort}, @{Name='rabbitmq'; Address=$rabbitHost; Port=$rabbitPort})) {
+            $name = $service.Name
+            if ($service.Address -in @('127.0.0.1','localhost')) {
+                if ($name -eq 'redis') {
+                    Add-LocalSetting REDIS_PASSWORD ([guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N'))
+                } else {
+                    Add-LocalSetting RABBITMQ_USERNAME 'healthbridge'
+                    Add-LocalSetting RABBITMQ_PASSWORD ([guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N'))
+                    Add-LocalSetting RABBITMQ_VHOST 'healthbridge'
+                }
+                $docker = (Get-Command docker.exe).Source
+                $existing = @(Invoke-Checked $docker @('compose','--profile','reliability','ps','-q',$name))
+                if (!(Test-Port $service.Address $service.Port) -or $existing) {
+                    try { Invoke-Checked $docker @('compose','--profile','reliability','up','-d','--no-recreate','--wait','--wait-timeout','120',$name) }
+                    finally {
+                        $container = @(Invoke-Checked $docker @('compose','--profile','reliability','ps','-q',$name))
+                        if ($container -and !$existing) {
+                            $startedAt = Invoke-Checked $docker @('inspect','--format','{{.State.StartedAt}}',$container[0])
+                            $state | Add-Member -NotePropertyName $name -NotePropertyValue @{ Id=$container[0]; StartedAt=$startedAt } -Force
+                            Save-State
+                        }
+                    }
+                }
+            }
+            if (!(Test-Port $service.Address $service.Port)) { throw "$name is unreachable at $($service.Address):$($service.Port)." }
+        }
+    }
+
     if (!$backend) {
         if (!(Get-Setting HEALTHBRIDGE_JWT_SECRET '')) {
             $key = New-Object byte[] 48
@@ -146,10 +216,10 @@ try {
         if (!(Get-Setting HEALTHBRIDGE_SECURE_COOKIES '')) {
             Add-Content -LiteralPath (Join-Path $root '.env') -Value 'HEALTHBRIDGE_SECURE_COOKIES=false'
         }
-        Invoke-Checked (Join-Path $root 'mvnw.cmd') @('-DskipTests', 'package')
-        $jar = Join-Path $root 'target\healthbridge-0.1.0-SNAPSHOT.jar'
+        Invoke-Checked (Join-Path $root 'mvnw.cmd') @('-f', 'core-service/pom.xml', '-DskipTests', 'package')
+        $jar = Join-Path $root 'core-service\target\healthbridge-core-0.1.0-SNAPSHOT.jar'
         $javaArgs = @('-Duser.timezone=UTC', '-jar', ('"' + $jar + '"'), '--server.address=127.0.0.1')
-        if ((Get-Setting HEALTHBRIDGE_DEV_SEED 'false') -eq 'true') { $javaArgs += '--spring.profiles.additional=dev' }
+        if ((Get-Setting HEALTHBRIDGE_DEV_SEED 'false') -eq 'true') { $javaArgs += '--spring.profiles.include=dev' }
         $backend = Start-DevProcess 'backend' $java $javaArgs $root
     }
     Wait-Health "$api/api/v1/health" $backend 'backend'
@@ -174,6 +244,19 @@ try {
     Write-Host "Frontend  $web"
     Write-Host "Backend   $api"
     Write-Host "Health    $api/api/v1/health"
+    Write-Host "Swagger   $api/swagger-ui/index.html"
+    Write-Host "MinIO     $minio"
+    if ($stage7) {
+        Write-Host "Redis     $($redisHost):$redisPort"
+        Write-Host "RabbitMQ  $($rabbitHost):$rabbitPort"
+        if ($rabbitHost -in @('127.0.0.1','localhost')) {
+            Write-Host "Rabbit UI http://127.0.0.1:$(Get-Setting RABBITMQ_MANAGEMENT_PORT '15672')"
+        }
+        Write-Host "System    $web/admin/system"
+    }
+    if ($minio -eq $localMinio -or $minio -eq "http://localhost:$minioPort") {
+        Write-Host "Console   http://127.0.0.1:$minioConsole"
+    }
     if (!$NoBrowser) {
         try { Start-Process $web } catch { Write-Warning "Could not open the default browser. Open $web directly." }
     }

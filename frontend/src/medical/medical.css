@@ -1,0 +1,48 @@
+.medical-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; }
+.medical-grid, .medical-filters, .medical-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,230px),1fr));
+  gap: 1rem;
+  margin-block: 1rem;
+}
+.medical-card, .medical-drop, .medical-stats > div {
+  padding: 1rem;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: var(--radius);
+  margin-block: .5rem;
+  overflow-wrap: anywhere;
+}
+.medical-stats > div { margin: 0; }
+.medical-stats dd { margin: .35rem 0 0; font-size: 1.4rem; font-weight: 750; }
+.medical-timeline { list-style: none; border-left: 2px solid var(--line); padding-left: 1.25rem; }
+.medical-timeline li { margin-block: .75rem; }
+.medical-content dd { margin: .3rem 0 .9rem; white-space: pre-wrap; }
+.medical-content dt { font-weight: 700; }
+.medical-section { margin-block: 1.5rem; }
+.medical-drop { border-style: dashed; background: var(--page); }
+.medical-drop > .metric-icon { margin-bottom: .5rem; }
+.medical-drop input { border-style: dashed !important; margin-bottom: .35rem; }
+.portal progress { display: block; width: 100%; height: .75rem; accent-color: var(--teal); }
+.medical-preview { display: block; max-width: min(100%,28rem); max-height: 20rem; object-fit: contain; }
+.medical-checkbox { display: flex !important; align-items: center; gap: .5rem; }
+.medical-checkbox input { width: auto; }
+.medical-table { min-width: 0; max-width: 100%; overflow-x: auto; }
+.medical-table table { width: 100%; border-collapse: collapse; }
+.medical-table th, .medical-table td { padding: .55rem; border-bottom: 1px solid var(--line); text-align: left; }
+.medical-table :is(th, td):last-child { white-space: nowrap; }
+.medical-table caption { text-align: left; font-weight: 700; }
+.record-filters { max-width: none !important; }
+.record-filters .medical-filters { margin-block: 0; grid-template-columns: repeat(auto-fit,minmax(min(100%,10rem),1fr)); }
+.medical-list { display: grid; gap: .65rem; }
+.medical-list .medical-card { margin: 0; }
+.record-row { display: grid; grid-template-columns: auto minmax(0,1fr) auto auto; align-items: center; gap: .7rem; }
+.record-row p { color: var(--muted); font-size: .83rem; }
+.medical-timeline time { display: inline-block; color: var(--teal-dark); font-size: .82rem; font-weight: 800; padding-block: .25rem; }
+.clinical-visit { margin-block: .75rem; }
+.medical-section form fieldset { background: var(--surface); }
+@media (max-width: 35rem) {
+  .record-row { grid-template-columns: auto minmax(0,1fr); }
+  .record-row > .status-badge { grid-column: 2; justify-self: start; }
+  .record-row > .button { grid-column: 2; justify-self: start; }
+}

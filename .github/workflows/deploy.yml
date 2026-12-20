@@ -1,0 +1,105 @@
+name: Release HealthBridge portfolio
+on:
+  workflow_dispatch:
+    inputs:
+      architecture:
+        description: Select the reviewed release architecture
+        required: true
+        type: choice
+        options: [two-service, legacy-rollback]
+        default: two-service
+
+permissions:
+  contents: read
+
+concurrency:
+  group: portfolio-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      actions: read
+      contents: read
+      packages: write
+    steps:
+      - name: Require successful CI on the exact main-branch commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          conclusion=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&branch=main&event=push" \
+            --jq '.workflow_runs[0].conclusion // "none"')
+          test "$conclusion" = success
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - name: Publish commit-tagged images
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARCHITECTURE: ${{ inputs.architecture }}
+        run: |
+          trap 'docker logout ghcr.io' EXIT
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          repository="ghcr.io/${GITHUB_REPOSITORY,,}"
+          source="org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          services=(backend frontend minio postgres redis rabbitmq tls)
+          if [[ "$ARCHITECTURE" == two-service ]]; then
+            services=(oauth-service core-service frontend-split minio mysql postgres redis rabbitmq tls)
+          fi
+          targets=()
+          for service in "${services[@]}"; do
+            image="$repository/$service:$GITHUB_SHA"
+            build_args=()
+            case "$service" in
+              backend|core-service) context=.; dockerfile=Dockerfile ;;
+              oauth-service) context=.; dockerfile=oauth-service/Dockerfile ;;
+              frontend|frontend-split) context=frontend; dockerfile=frontend/Dockerfile ;;
+              minio) context=infra/minio; dockerfile=infra/minio/Dockerfile ;;
+              *) context=infra/release; dockerfile="infra/release/$service.Dockerfile" ;;
+            esac
+            if [[ "$service" == frontend-split ]]; then
+              build_args+=(--build-arg VITE_HEALTHBRIDGE_TWO_SERVICE=1)
+            fi
+            docker buildx build --load --label "$source" -f "$dockerfile" -t "$image" "${build_args[@]}" "$context"
+            targets+=("$service=$image")
+          done
+          bash scripts/scan-release-images.sh "$RUNNER_TEMP/healthbridge-publish-scans" "${targets[@]}"
+          for service in "${services[@]}"; do
+            docker push "$repository/$service:$GITHUB_SHA"
+          done
+
+  deploy:
+    needs: publish
+    if: inputs.architecture == 'legacy-rollback'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: portfolio
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+        with: {node-version: '22'}
+      - name: Roll out the approved release to the configured host
+        env:
+          HOST: ${{ vars.SSH_HOST }}
+          SSH_USER: ${{ vars.SSH_USER }}
+          PUBLIC_URL: ${{ vars.HEALTHBRIDGE_PUBLIC_URL }}
+          KEY: ${{ secrets.SSH_DEPLOY_KEY }}
+          HOST_KEYS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          [[ "$HOST" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ && "$SSH_USER" =~ ^[a-z_][a-z0-9_-]*$ ]]
+          [[ "$PUBLIC_URL" == https://* && -n "$KEY" && -n "$HOST_KEYS" ]]
+          umask 077
+          printf '%s\n' "$KEY" > "$RUNNER_TEMP/healthbridge_ssh"
+          printf '%s\n' "$HOST_KEYS" > "$RUNNER_TEMP/healthbridge_known_hosts"
+          trap 'rm -f "$RUNNER_TEMP/healthbridge_ssh" "$RUNNER_TEMP/healthbridge_known_hosts"' EXIT
+          tar -czf "$RUNNER_TEMP/release.tar.gz" compose.release.yaml infra/release \
+            infra/minio/start.sh infra/minio/initialize.sh
+          ssh_args=(-i "$RUNNER_TEMP/healthbridge_ssh" -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o "UserKnownHostsFile=$RUNNER_TEMP/healthbridge_known_hosts")
+          target="$SSH_USER@$HOST"
+          scp "${ssh_args[@]}" "$RUNNER_TEMP/release.tar.gz" "$target:healthbridge-$GITHUB_SHA.tar.gz"
+          ssh "${ssh_args[@]}" "$target" bash -s -- "$GITHUB_SHA" "ghcr.io/${GITHUB_REPOSITORY,,}" < scripts/deploy-release.sh
+          node scripts/smoke-release.mjs "$PUBLIC_URL"

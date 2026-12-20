@@ -1,0 +1,91 @@
+spring:
+  http:
+    converters:
+      preferred-json-mapper: jackson2
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      connect-timeout: ${REDIS_CONNECT_TIMEOUT:350ms}
+      timeout: ${REDIS_COMMAND_TIMEOUT:350ms}
+      repositories:
+        enabled: false
+  rabbitmq:
+    host: ${RABBITMQ_HOST:127.0.0.1}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:guest}
+    password: ${RABBITMQ_PASSWORD:}
+    virtual-host: ${RABBITMQ_VHOST:healthbridge}
+    connection-timeout: 1500ms
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
+      reply-timeout: 3s
+    listener:
+      simple:
+        prefetch: 4
+        missing-queues-fatal: false
+  servlet:
+    multipart:
+      max-file-size: ${HEALTHBRIDGE_MEDICAL_MAX_FILE_SIZE:20MB}
+      max-request-size: ${HEALTHBRIDGE_MEDICAL_MAX_REQUEST_SIZE:21MB}
+      file-size-threshold: 0
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  application:
+    name: healthbridge
+  config:
+    import: "optional:file:./.env[.properties]"
+  datasource:
+    url: "jdbc:postgresql://${POSTGRES_HOST:127.0.0.1}:${POSTGRES_PORT:5432}/${POSTGRES_DB:healthbridge}"
+    username: "${POSTGRES_USER:healthbridge}"
+    password: "${POSTGRES_PASSWORD}"
+    hikari:
+      maximum-pool-size: ${HEALTHBRIDGE_DB_POOL_MAX:12}
+      connection-timeout: 3000
+      validation-timeout: 1000
+
+server:
+  port: ${SERVER_PORT:8080}
+
+management:
+  endpoints:
+    web:
+      base-path: /api/v1
+      discovery:
+        enabled: false
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db
+      show-details: never
+      show-components: never
+  health:
+    db:
+      enabled: true
+    redis:
+      enabled: false
+    rabbit:
+      enabled: false
+
+logging:
+  structured:
+    format:
+      console: ${HEALTHBRIDGE_LOG_FORMAT:}
+
+healthbridge:
+  cache:
+    enabled: ${HEALTHBRIDGE_STAGE7_ENABLED:false}
+  rate-limit:
+    enabled: ${HEALTHBRIDGE_STAGE7_ENABLED:false}
+  messaging:
+    enabled: ${HEALTHBRIDGE_STAGE7_ENABLED:false}

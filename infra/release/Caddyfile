@@ -1,0 +1,13 @@
+{
+	admin off
+}
+
+http://127.0.0.1:8081 {
+	bind 127.0.0.1
+	respond /healthz 200
+}
+
+{$HEALTHBRIDGE_PUBLIC_URL} {
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy frontend:8080
+}

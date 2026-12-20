@@ -1,0 +1,36 @@
+.insurance-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 285px), 1fr));
+  gap: 1rem;
+  margin-block: 1rem;
+}
+.insurance-panel {
+  margin-block: 1.5rem;
+  padding: clamp(0.85rem, 3vw, 1.5rem);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--page);
+}
+.insurance-card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: 1rem;
+  overflow-wrap: anywhere;
+}
+.insurance-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr));
+  gap: 0.65rem;
+  margin-block: 1rem;
+}
+.insurance-facts dt { font-size: .78rem; color: var(--muted); }
+.insurance-facts dd { margin: 0; font-weight: 700; }
+.insurance-card summary { cursor: pointer; margin-block: .75rem; }
+.insurance-checkbox { display: flex !important; align-items: center; gap: .5rem; }
+.insurance-checkbox input { width: auto; }
+.insurance-panel [aria-pressed="true"] { border-color: var(--teal-dark); }
+.insurance-disclaimer { background: var(--wash); border-inline-start: 3px solid var(--teal); padding: .58rem .75rem;
+  color: var(--secondary); font-size: .84rem; }
+.history-search { display: flex; align-items: end; flex-wrap: wrap; }
+.history-search label { flex: 1 1 14rem; }

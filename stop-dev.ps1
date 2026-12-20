@@ -27,17 +27,19 @@ try {
         }
     }
 
-    if ($state.postgres) {
+    foreach ($name in @('rabbitmq','redis','minio','postgres')) {
+        $container = $state.$name
+        if (!$container) { continue }
         $docker = (Get-Command docker.exe).Source
-        $runningId = & $docker container ls --quiet --no-trunc --filter "id=$($state.postgres.Id)"
-        if ($LASTEXITCODE -ne 0) { throw 'Could not check PostgreSQL. Start Docker Desktop and retry.' }
-        if ($runningId -eq $state.postgres.Id) {
+        $runningId = & $docker container ls --quiet --no-trunc --filter "id=$($container.Id)"
+        if ($LASTEXITCODE -ne 0) { throw "Could not check $name. Start Docker Desktop and retry." }
+        if ($runningId -eq $container.Id) {
             $startedAt = & $docker inspect --format '{{.State.StartedAt}}' $runningId
-            if ($LASTEXITCODE -ne 0) { throw 'Could not verify the PostgreSQL container.' }
-            if ($startedAt -eq $state.postgres.StartedAt) {
+            if ($LASTEXITCODE -ne 0) { throw "Could not verify the $name container." }
+            if ($startedAt -eq $container.StartedAt) {
                 $null = & $docker stop $runningId
-                if ($LASTEXITCODE -ne 0) { throw 'Could not stop the PostgreSQL container.' }
-                Write-Host 'Stopped PostgreSQL. The database volume was retained.'
+                if ($LASTEXITCODE -ne 0) { throw "Could not stop the $name container." }
+                Write-Host "Stopped $name. Its persistent volume was retained."
             }
         }
     }

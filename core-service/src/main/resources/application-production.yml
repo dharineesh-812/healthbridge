@@ -1,0 +1,36 @@
+spring:
+  datasource:
+    url: ${HEALTHBRIDGE_DATABASE_URL}
+    hikari:
+      minimum-idle: 2
+  lifecycle:
+    timeout-per-shutdown-phase: 25s
+server:
+  shutdown: graceful
+  forward-headers-strategy: native
+  max-http-request-header-size: 16KB
+  error:
+    include-message: never
+    include-stacktrace: never
+  tomcat:
+    remoteip:
+      internal-proxies: ${HEALTHBRIDGE_TRUSTED_PROXY_REGEX:172\.30\.240\.10}
+      remote-ip-header: X-Forwarded-For
+      protocol-header: X-Forwarded-Proto
+      port-header: X-Forwarded-Port
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+logging:
+  structured:
+    format:
+      console: ${HEALTHBRIDGE_LOG_FORMAT:ecs}
+healthbridge:
+  cache:
+    enabled: true
+  rate-limit:
+    enabled: true
+  messaging:
+    enabled: true

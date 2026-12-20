@@ -1,0 +1,15 @@
+**
+!pom.xml
+!mvnw
+!.mvn/
+!.mvn/**
+!core-service/
+!core-service/pom.xml
+!core-service/src/
+!core-service/src/main/
+!core-service/src/main/**
+!oauth-service/
+!oauth-service/pom.xml
+!oauth-service/src/
+!oauth-service/src/main/
+!oauth-service/src/main/**

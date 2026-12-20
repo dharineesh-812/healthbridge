@@ -1,0 +1,69 @@
+spring:
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
+  application:
+    name: healthbridge-oauth
+  datasource:
+    url: ${HEALTHBRIDGE_AUTH_DATABASE_URL:jdbc:mysql://127.0.0.1:3307/healthbridge_auth?preserveInstants=true&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true}
+    username: ${HEALTHBRIDGE_AUTH_DB_USER:healthbridge_auth}
+    password: ${HEALTHBRIDGE_AUTH_DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 8
+      connection-timeout: 3000
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  rabbitmq:
+    host: ${RABBITMQ_HOST:127.0.0.1}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:guest}
+    password: ${RABBITMQ_PASSWORD:}
+    virtual-host: ${RABBITMQ_VHOST:healthbridge}
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
+    connection-timeout: 2s
+server:
+  port: ${HEALTHBRIDGE_OAUTH_PORT:8081}
+  shutdown: graceful
+  servlet:
+    session:
+      cookie:
+        name: HB_OAUTH_SESSION
+        http-only: true
+        secure: ${HEALTHBRIDGE_SECURE_COOKIES:true}
+        same-site: lax
+      timeout: 30m
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db
+      show-details: never
+  health:
+    rabbit:
+      enabled: false
+healthbridge:
+  oauth:
+    issuer: ${HEALTHBRIDGE_OAUTH_ISSUER}
+    audience: healthbridge-core
+    key-store: ${HEALTHBRIDGE_OAUTH_KEYSTORE}
+    key-store-password: ${HEALTHBRIDGE_OAUTH_KEYSTORE_PASSWORD}
+    active-key: ${HEALTHBRIDGE_OAUTH_ACTIVE_KEY}
+    redirect-uri: ${HEALTHBRIDGE_OAUTH_REDIRECT_URI}
+    client-secret: ${HEALTHBRIDGE_OAUTH_CLIENT_SECRET}
+    publish-events: ${HEALTHBRIDGE_IDENTITY_EVENTS_ENABLED:true}

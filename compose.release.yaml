@@ -1,0 +1,185 @@
+name: healthbridge-release
+
+services:
+  frontend:
+    image: ${HEALTHBRIDGE_FRONTEND_IMAGE:-healthbridge-frontend:local}
+    build: ./frontend
+    restart: unless-stopped
+    mem_limit: 128m
+    read_only: true
+    tmpfs: [/tmp:size=32m]
+    ports: ["127.0.0.1:${HEALTHBRIDGE_PREVIEW_PORT:-18080}:8080"]
+    depends_on:
+      backend: {condition: service_healthy}
+    networks:
+      api: {ipv4_address: 172.30.240.10}
+      ingress: {}
+
+  backend:
+    image: ${HEALTHBRIDGE_BACKEND_IMAGE:-healthbridge-backend:local}
+    build: .
+    restart: unless-stopped
+    stop_grace_period: 35s
+    mem_limit: ${HEALTHBRIDGE_BACKEND_MEMORY:-1250m}
+    read_only: true
+    tmpfs: [/tmp:size=256m]
+    environment:
+      SPRING_PROFILES_ACTIVE: ${HEALTHBRIDGE_RELEASE_PROFILES:-production,portfolio}
+      HEALTHBRIDGE_PUBLIC_URL: ${HEALTHBRIDGE_PUBLIC_URL:?Set an HTTPS public origin}
+      HEALTHBRIDGE_ALLOWED_ORIGINS: ${HEALTHBRIDGE_ALLOWED_ORIGINS:-}
+      HEALTHBRIDGE_DATABASE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-healthbridge}
+      POSTGRES_USER: ${POSTGRES_USER:-healthbridge}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      HEALTHBRIDGE_JWT_SECRET: ${HEALTHBRIDGE_JWT_SECRET:?Set HEALTHBRIDGE_JWT_SECRET}
+      HEALTHBRIDGE_ADMIN_EMAIL: ${HEALTHBRIDGE_ADMIN_EMAIL:-}
+      HEALTHBRIDGE_ADMIN_PASSWORD: ${HEALTHBRIDGE_ADMIN_PASSWORD:-}
+      HEALTHBRIDGE_INSURANCE_POLICY_KEY: ${HEALTHBRIDGE_INSURANCE_POLICY_KEY:?Set a separate insurance fingerprint key}
+      REDIS_HOST: redis
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-healthbridge}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}
+      RABBITMQ_VHOST: healthbridge
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:?Set a scoped MinIO username}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?Set MINIO_SECRET_KEY}
+      MINIO_MEDICAL_RECORDS_BUCKET: ${MINIO_MEDICAL_RECORDS_BUCKET:-medical-records}
+      HEALTHBRIDGE_CLAMD_HOST: ${HEALTHBRIDGE_CLAMD_HOST:-}
+      HEALTHBRIDGE_CLAMD_PORT: ${HEALTHBRIDGE_CLAMD_PORT:-3310}
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+      minio-init: {condition: service_completed_successfully}
+    networks: [api, data]
+
+  postgres:
+    image: ${HEALTHBRIDGE_POSTGRES_IMAGE:-healthbridge-postgres:17-alpine}
+    build:
+      context: ./infra/release
+      dockerfile: postgres.Dockerfile
+    restart: unless-stopped
+    mem_limit: ${POSTGRES_CONTAINER_MEMORY:-768m}
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-healthbridge}
+      POSTGRES_USER: ${POSTGRES_USER:-healthbridge}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes: [postgres-alpine-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 4s
+      retries: 20
+    networks: [data]
+
+  redis:
+    image: ${HEALTHBRIDGE_REDIS_IMAGE:-healthbridge-redis:7.4.12}
+    build:
+      context: ./infra/release
+      dockerfile: redis.Dockerfile
+    restart: unless-stopped
+    mem_limit: 192m
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD}
+    command: [/bin/sh, -ec, 'exec redis-server --requirepass "$$REDIS_PASSWORD" --maxmemory 96mb --maxmemory-policy noeviction --save ""']
+    healthcheck:
+      test: [CMD-SHELL, 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -qx PONG']
+      interval: 5s
+      timeout: 3s
+      retries: 16
+    networks: [data]
+
+  rabbitmq:
+    image: ${HEALTHBRIDGE_RABBITMQ_IMAGE:-healthbridge-rabbitmq:4.1}
+    build:
+      context: ./infra/release
+      dockerfile: rabbitmq.Dockerfile
+    hostname: healthbridge-release-rabbit
+    restart: unless-stopped
+    mem_limit: ${RABBITMQ_CONTAINER_MEMORY:-768m}
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USERNAME:-healthbridge}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}
+      RABBITMQ_DEFAULT_VHOST: healthbridge
+    volumes: [rabbitmq-data:/var/lib/rabbitmq]
+    healthcheck:
+      test: [CMD-SHELL, 'rabbitmq-diagnostics -q check_running && rabbitmq-diagnostics -q check_port_connectivity']
+      interval: 7s
+      timeout: 6s
+      retries: 24
+    networks: [data]
+
+  minio:
+    image: ${HEALTHBRIDGE_MINIO_IMAGE:-healthbridge-storage:2026-12-16}
+    build: ./infra/minio
+    restart: unless-stopped
+    mem_limit: ${MINIO_CONTAINER_MEMORY:-768m}
+    entrypoint: [/bin/sh, /start-minio.sh]
+    command: [server, /data, --console-address, ':9001']
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD}
+      MINIO_UPDATE: 'off'
+    volumes: [silo-data:/data, './infra/minio/start.sh:/start-minio.sh:ro']
+    healthcheck:
+      test: [CMD, curl, -fsS, 'http://127.0.0.1:9000/minio/health/ready']
+      interval: 5s
+      timeout: 4s
+      retries: 20
+    networks: [data]
+
+  minio-init:
+    image: ${HEALTHBRIDGE_MINIO_IMAGE:-healthbridge-storage:2026-12-16}
+    entrypoint: [/bin/sh, /init-minio.sh]
+    depends_on:
+      minio: {condition: service_healthy}
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD}
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:?Set MINIO_ACCESS_KEY}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?Set MINIO_SECRET_KEY}
+      MINIO_MEDICAL_RECORDS_BUCKET: ${MINIO_MEDICAL_RECORDS_BUCKET:-medical-records}
+    volumes: ['./infra/minio/initialize.sh:/init-minio.sh:ro']
+    networks: [data]
+
+  tls:
+    image: ${HEALTHBRIDGE_TLS_IMAGE:-healthbridge-tls:2.11.9}
+    build:
+      context: ./infra/release
+      dockerfile: tls.Dockerfile
+    profiles: [tls]
+    restart: unless-stopped
+    mem_limit: 256m
+    depends_on:
+      frontend: {condition: service_healthy}
+    environment:
+      HEALTHBRIDGE_PUBLIC_URL: ${HEALTHBRIDGE_PUBLIC_URL:?Set an HTTPS public origin}
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1:8081/healthz']
+      interval: 5s
+      timeout: 4s
+      retries: 12
+    ports:
+      - "${HEALTHBRIDGE_HTTPS_BIND:-127.0.0.1}:${HEALTHBRIDGE_HTTP_PORT:-80}:80"
+      - "${HEALTHBRIDGE_HTTPS_BIND:-127.0.0.1}:${HEALTHBRIDGE_HTTPS_PORT:-443}:443"
+    volumes: ['./infra/release/Caddyfile:/etc/caddy/Caddyfile:ro', tls-data:/data, tls-config:/config]
+    networks:
+      ingress: {ipv4_address: 172.30.241.10}
+
+networks:
+  api:
+    internal: true
+    ipam:
+      config: [{subnet: 172.30.240.0/24}]
+  ingress:
+    ipam:
+      config: [{subnet: 172.30.241.0/24}]
+  data:
+    internal: true
+
+volumes:
+  postgres-alpine-data:
+  silo-data:
+  rabbitmq-data:
+  tls-data:
+  tls-config:

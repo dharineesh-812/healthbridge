@@ -1,0 +1,15 @@
+server:
+  forward-headers-strategy: native
+  max-http-request-header-size: 16KB
+  error:
+    include-message: never
+    include-stacktrace: never
+  tomcat:
+    remoteip:
+      internal-proxies: ${HEALTHBRIDGE_TRUSTED_PROXY_REGEX:10\.253\.241\.11}
+      remote-ip-header: X-Forwarded-For
+      protocol-header: X-Forwarded-Proto
+      port-header: X-Forwarded-Port
+healthbridge:
+  oauth:
+    publish-events: true

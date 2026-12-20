@@ -1,8 +1,11 @@
 /target/
+/oauth-service/target/
+/core-service/target/
 /.dev-runtime/
 /.env
 /.env.*
 !/.env.example
+!/.env.release.example
 /frontend/.env
 /frontend/.env.*
 !/frontend/.env.example
