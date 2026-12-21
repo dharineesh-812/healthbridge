@@ -6,18 +6,18 @@ HealthBridge currently supports identity, verified provider discovery, preferenc
 
 ## Architecture and stack
 
-The backend runs as one Spring Boot deployable with one PostgreSQL database. Java packages organize code by feature. Controllers translate HTTP requests and return DTOs. Services enforce rules and own transaction boundaries. Repositories handle persistence. Features interact through their service interfaces where coordination is needed and avoid circular dependencies.
+The backend has two independent Spring Boot deployables. OAuth Service owns MySQL identity and authorization data, while Core Service owns PostgreSQL healthcare data. The compatibility profile retains the earlier PostgreSQL-backed identity implementation for controlled rollback. Java packages organize code by feature. Controllers translate HTTP requests and return DTOs. Services enforce rules and own transaction boundaries. Repositories handle persistence. Features interact through their service interfaces where coordination is needed and avoid circular dependencies.
 
 | Area | Technology |
 | --- | --- |
-| Foundation | Java 21, Spring Boot 3, Spring Web, Actuator, Spring JDBC, Maven Wrapper |
-| Database | PostgreSQL 17, PostgreSQL JDBC driver, Flyway |
+| Foundation | Java 21, Spring Boot 4.0.11, Spring Web, Actuator, Spring JDBC, Maven Wrapper |
+| Database | PostgreSQL 17, MySQL 8.4, JDBC drivers, Flyway |
 | Identity and API documentation | Spring Security, BCrypt, JWT, Spring Data JPA, Hibernate schema validation, Jakarta Bean Validation, Springdoc OpenAPI |
 | Frontend foundation | React, TypeScript, Vite, Tailwind CSS, React Router, Axios, TanStack Query |
 | Development and verification | Docker Compose, Git, JUnit 5, Mockito, Testcontainers with PostgreSQL, Postman |
-| Later infrastructure | Redis for caching when needed, RabbitMQ for asynchronous processing, MinIO for object storage |
+| Infrastructure | Redis reference caching, RabbitMQ for asynchronous processing, MinIO-compatible object storage |
 
-The release baseline is Spring Boot 4.0.11 on Java 21 with Spring Framework 7.0.12. The supported major version resolves the previously reported Spring WebMVC advisories. The Jackson 2 compatibility module preserves the current JSON contract while the application continues to use the same modular monolith architecture. [Spring Boot migration guide](https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.0-Migration-Guide)
+The release baseline is Spring Boot 4.0.11 on Java 21 with Spring Framework 7.0.12. The supported major version resolves the previously reported Spring WebMVC advisories. The Jackson 2 compatibility module preserves the current JSON contract in Core Service. [Spring Boot migration guide](https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.0-Migration-Guide)
 
 The release object store uses Silo, a maintained MinIO-compatible S3 server. The existing storage abstraction, SDK and private-bucket access rules are retained. [Storage recovery and configuration](OBJECT_STORAGE.md)
 
@@ -29,28 +29,32 @@ The browser router loads the public, directory and authenticated workspaces inde
 healthbridge/
   AGENTS.md
   README.md
-  docs/ARCHITECTURE.md
+  docs/
   frontend/
-  pom.xml
-  .mvn/wrapper/maven-wrapper.properties
-  mvnw
-  mvnw.cmd
-  compose.yaml
+  backend/
+    pom.xml
+    .mvn/wrapper/maven-wrapper.properties
+    mvnw
+    mvnw.cmd
+    oauth-service/
+      pom.xml
+      Dockerfile
+      src/main/
+      src/test/
+    core-service/
+      pom.xml
+      Dockerfile
+      src/main/
+      src/test/
+  infrastructure/
+    docker/
+    migration/
+    nginx/
+  scripts/
+    verification/
+  docker-compose.yml
   .env.example
   .gitignore
-  src/main/java/com/healthbridge/
-    HealthBridgeApplication.java
-    auth/
-    user/
-    patient/
-    doctor/
-    researcher/
-    admin/
-    common/
-    config/
-  src/main/resources/
-    application.yml
-    db/migration/V1__initialize_flyway.sql
 ```
 
 The package documentation files reserve the feature boundaries. Add layer-specific subpackages when a feature has code for that layer. Actuator exposes the foundation endpoint under `/api/v1` and uses the configured data source to report PostgreSQL health. Flyway applies versioned migrations during application startup. Docker Compose runs PostgreSQL and the backend runs on the host during local development.

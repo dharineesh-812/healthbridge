@@ -21,6 +21,7 @@ Add notifications, asynchronous events, and operational audit coverage where fea
 
 ## Working conventions
 
+- Keep Java services and the Maven reactor under `backend/`, React under `frontend/`, infrastructure assets under `infrastructure/`, and launch and verification scripts under `scripts/`. Run backend Maven commands from the root with `backend/mvnw.cmd -f backend/pom.xml` on Windows or `bash backend/mvnw -f backend/pom.xml` on Unix.
 - Organize code by feature. Within a feature, add controllers, services, repositories, entities, DTOs, and mappers as needed.
 - Use constructor injection. Keep business rules and transaction boundaries in services, persistence in repositories, and HTTP request and response models in DTOs. Avoid circular feature dependencies.
 - Put schema changes in new versioned Flyway migrations. Keep applied migrations immutable. Enforce important invariants in PostgreSQL as well as in Java.

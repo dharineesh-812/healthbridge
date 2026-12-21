@@ -21,7 +21,7 @@ The quiet doctor search improved on the recorded Stage 6 sample. Hospital search
 
 ## Synthetic workflow samples
 
-Set `HEALTHBRIDGE_WORKFLOW_BENCHMARK=stage7` and run `node e2e/insurance.mjs`, `node e2e/research.mjs`, and `node e2e/operations.mjs` from `frontend`. Run `mvnw.cmd "-Dtest=AppointmentIntegrationTest#exactlyOneOfOneHundredHttpRequestsBooksTheSlot" test` from the workspace for the isolated booking race. The timing output uses the nearest-rank percentiles, including the median column.
+Set `HEALTHBRIDGE_WORKFLOW_BENCHMARK=stage7` and run `node e2e/insurance.mjs`, `node e2e/research.mjs`, and `node e2e/operations.mjs` from `frontend`. Run `backend/mvnw.cmd -f backend/pom.xml "-Dtest=AppointmentIntegrationTest#exactlyOneOfOneHundredHttpRequestsBooksTheSlot" test` from the workspace for the isolated booking race. The timing output uses the nearest-rank percentiles, including the median column.
 
 | Workload | Samples | Mean ms | Median ms | P95 ms | P99 ms | Requests/s | Unexpected errors |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |

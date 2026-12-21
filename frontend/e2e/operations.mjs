@@ -120,12 +120,12 @@ try {
       if(restart) {
         await page.goto("about:blank");
         try {
-          await devScript("stop-dev.ps1");
+          await devScript("scripts/stop-dev.ps1");
           // The launcher intentionally retains previously running containers.
           // Stop the test broker explicitly so its paused Erlang application restarts.
           await docker("stop", "rabbitmq");
         }
-        finally { await devScript("start-dev.ps1","-NoBrowser"); }
+        finally { await devScript("scripts/start-dev.ps1","-NoBrowser"); }
       } else await docker("exec","-T","rabbitmq","rabbitmqctl","start_app");
     }
     await expect.poll(() => noticeArrived(admin, project),{timeout:45000}).toBe(true);

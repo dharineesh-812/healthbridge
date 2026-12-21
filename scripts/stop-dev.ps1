@@ -2,7 +2,7 @@
 param()
 
 $ErrorActionPreference = 'Stop'
-$runtime = Join-Path $PSScriptRoot '.dev-runtime'
+$runtime = Join-Path (Split-Path -Parent $PSScriptRoot) '.dev-runtime'
 $stateFile = Join-Path $runtime 'state.json'
 if (!(Test-Path -LiteralPath $runtime)) {
     Write-Host 'No HealthBridge development services are recorded.'

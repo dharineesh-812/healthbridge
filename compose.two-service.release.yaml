@@ -1,4 +1,4 @@
-# Apply after compose.yaml and compose.two-service.yaml for the reviewed HTTPS release.
+# Apply after docker-compose.yml and compose.two-service.yaml for the reviewed HTTPS release.
 services:
   mysql:
     image: ${HEALTHBRIDGE_MYSQL_IMAGE:-healthbridge-mysql:8.4}
@@ -57,7 +57,7 @@ services:
       edge: {ipv4_address: 10.253.241.11}
   tls:
     image: ${HEALTHBRIDGE_TLS_IMAGE:-healthbridge-tls:2.11.9}
-    build: {context: ./infra/release, dockerfile: tls.Dockerfile}
+    build: {context: ./infrastructure/docker/release, dockerfile: tls.Dockerfile}
     depends_on:
       frontend: {condition: service_healthy}
     environment:
@@ -67,7 +67,7 @@ services:
       - '${HEALTHBRIDGE_HTTPS_BIND:-127.0.0.1}:${HEALTHBRIDGE_HTTPS_PORT:-443}:443'
     restart: unless-stopped
     mem_limit: 256m
-    volumes: ['./infra/release/Caddyfile:/etc/caddy/Caddyfile:ro', tls-data:/data, tls-config:/config]
+    volumes: ['./infrastructure/docker/release/Caddyfile:/etc/caddy/Caddyfile:ro', tls-data:/data, tls-config:/config]
     networks:
       edge: {ipv4_address: 10.253.241.10}
     healthcheck:

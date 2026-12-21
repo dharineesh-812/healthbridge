@@ -78,7 +78,7 @@ services:
 
   minio:
     image: healthbridge-storage:2026-12-16
-    build: ./infra/minio
+    build: ./infrastructure/docker/minio
     profiles: ["medical"]
     entrypoint: ["/bin/sh", "/start-minio.sh"]
     command: ["server", "/data", "--console-address", ":9001"]
@@ -91,7 +91,7 @@ services:
       - "127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001"
     volumes:
       - minio-data:/data
-      - ./infra/minio/start.sh:/start-minio.sh:ro
+      - ./infrastructure/docker/minio/start.sh:/start-minio.sh:ro
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/minio/health/ready"]
       interval: 5s
@@ -112,7 +112,7 @@ services:
       MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-}
       MINIO_MEDICAL_RECORDS_BUCKET: ${MINIO_MEDICAL_RECORDS_BUCKET:-medical-records}
     volumes:
-      - ./infra/minio/initialize.sh:/init-minio.sh:ro
+      - ./infrastructure/docker/minio/initialize.sh:/init-minio.sh:ro
 
 volumes:
   mysql-identity-data:

@@ -2,10 +2,10 @@
 FROM eclipse-temurin:21-jdk-noble@sha256:43151467884a80872f6b3683c08969a8d07188ce3d0c357da52bb7e931c350c1 AS build
 WORKDIR /build
 RUN apt-get update && apt-get install --yes --no-install-recommends unzip && rm -rf /var/lib/apt/lists/*
-COPY --chmod=755 mvnw ./
-COPY .mvn .mvn
-COPY core-service/pom.xml ./pom.xml
-COPY core-service/src/main src/main
+COPY --chmod=755 backend/mvnw ./
+COPY backend/.mvn .mvn
+COPY backend/core-service/pom.xml ./pom.xml
+COPY backend/core-service/src/main src/main
 RUN --mount=type=cache,target=/root/.m2 ./mvnw --batch-mode --no-transfer-progress -Dmaven.test.skip=true package \
     && cp target/healthbridge-*.jar /build/healthbridge.jar
 

@@ -23,10 +23,10 @@ node scripts/make-preview-env.mjs .env.release
 docker compose --env-file .env.release -f compose.release.yaml config --quiet
 docker compose --env-file .env.release -f compose.release.yaml --profile tls build backend frontend minio postgres redis rabbitmq tls
 docker compose --env-file .env.release -f compose.release.yaml up -d --no-build --wait --wait-timeout 240
-node scripts/smoke-release.mjs http://127.0.0.1:18080
+node scripts/verification/smoke-release.mjs http://127.0.0.1:18080
 ```
 
-Use `--profile tls` for the Caddy service. With `HEALTHBRIDGE_PUBLIC_URL=https://localhost`, Caddy issues a local certificate. Pass its root explicitly to the test client or use the browser harness's loopback-only local CA option. Environment variables `HEALTHBRIDGE_HTTP_PORT` and `HEALTHBRIDGE_HTTPS_PORT` let the preview use other host ports. Use the existing `start-dev.ps1` and its documented synthetic fixture flags for a writable demo with medical and research flows.
+Use `--profile tls` for the Caddy service. With `HEALTHBRIDGE_PUBLIC_URL=https://localhost`, Caddy issues a local certificate. Pass its root explicitly to the test client or use the browser harness's loopback-only local CA option. Environment variables `HEALTHBRIDGE_HTTP_PORT` and `HEALTHBRIDGE_HTTPS_PORT` let the preview use other host ports. Use the existing `scripts/start-dev.ps1` and its documented synthetic fixture flags for a writable demo with medical and research flows.
 
 ## Approval and host setup
 
@@ -54,8 +54,8 @@ The public demo uses private Docker data networks and persistent volumes on a si
 The independently packaged OAuth and Core services are available in `compose.two-service.yaml` alongside the base Compose infrastructure. For local rehearsal prepare a private environment file with database credentials, MySQL root and service credentials, OAuth issuer, exact redirect URI, a protected RSA PKCS12 signing key, independent client and introspection secrets, and the existing insurance encryption key. Use an isolated project name and unused host ports. For existing data follow [the migration procedure](DATABASE_MIGRATION.md).
 
 ```powershell
-.\start-two-service.ps1 -EnvironmentFile .dev-runtime\split-preview.env
-.\stop-two-service.ps1 -EnvironmentFile .dev-runtime\split-preview.env
+.\scripts\start-two-service.ps1 -EnvironmentFile .dev-runtime\split-preview.env
+.\scripts\stop-two-service.ps1 -EnvironmentFile .dev-runtime\split-preview.env
 ```
 
 Generate fresh local rehearsal credentials with `node scripts/make-two-service-env.mjs .dev-runtime/split-preview.env`. On Linux, give container group 10001 read access to the generated PKCS12 file with mode 0640. Retain the key and its password with protected backups.
@@ -63,8 +63,8 @@ Generate fresh local rehearsal credentials with `node scripts/make-two-service-e
 For a production preview, combine the two local manifests with `compose.two-service.release.yaml`, supply `HEALTHBRIDGE_PUBLIC_URL` as the canonical HTTPS origin, and set the corresponding OAuth and Core image references to the reviewed commit-tagged images. The release overlay keeps databases and service ports private and exposes the TLS edge on loopback by default. A public bind requires the approved hostname, TLS certificate and deployment configuration.
 
 ```powershell
-docker compose -p healthbridge-split-release --env-file .dev-runtime/split-release.env -f compose.yaml -f compose.two-service.yaml -f compose.two-service.release.yaml --profile identity --profile medical --profile reliability --profile two-service config --quiet
-docker compose -p healthbridge-split-release --env-file .dev-runtime/split-release.env -f compose.yaml -f compose.two-service.yaml -f compose.two-service.release.yaml --profile identity --profile medical --profile reliability --profile two-service up -d --no-build --wait --wait-timeout 240
+docker compose -p healthbridge-split-release --env-file .dev-runtime/split-release.env -f docker-compose.yml -f compose.two-service.yaml -f compose.two-service.release.yaml --profile identity --profile medical --profile reliability --profile two-service config --quiet
+docker compose -p healthbridge-split-release --env-file .dev-runtime/split-release.env -f docker-compose.yml -f compose.two-service.yaml -f compose.two-service.release.yaml --profile identity --profile medical --profile reliability --profile two-service up -d --no-build --wait --wait-timeout 240
 ```
 
 The manual publishing workflow can build and scan the two service images and the split frontend on an approved main commit. Automated host rollout is available for the legacy rollback configuration. The separate split cutover requires explicit approval after verification of the migration, backup and production runtime.

@@ -1,6 +1,6 @@
 # HealthBridge project status
 
-## Two-service transformation in progress
+## Two-service transformation verification
 
 Milestone 1: inspected the existing verified Stage 8 baseline, SQL user references, current credential/token implementation, frontend session client, service scripts, and the supplied two-service reference ZIP. The candidate will keep the existing data and rollback path. See [migration architecture](MICROSERVICES_ARCHITECTURE.md).
 
@@ -26,13 +26,19 @@ Milestone 14: independent CI matrix jobs verify both Java modules, a split image
 
 Milestone 15: the final Java reactor passed all 58 tests (three OAuth MySQL tests and 55 Core tests), and the repeat OAuth verify passed including the HTTP correlation assertion. The frontend passed lint, all 29 tests, production build and npm audit with zero findings. The final HTTPS browser run passed patient registration, authentication, onboarding, token and authorization checks, logout, password change and administrator identity operations. GitHub workflow lint and `git diff --check` passed. The full local release evidence and operational limits are recorded in [the two-service release report](TWO_SERVICE_RELEASE_VERIFICATION.md).
 
-**Current two-service project status: LOCAL_RELEASE_VERIFIED.** Git commit, push, exact-SHA GitHub CI and production data cutover remain approval-gated. The Stage 8 monolith holds the original rollback data, and no public service or cloud resources have been provisioned.
+**Two-service release baseline:** GitHub main commit `3b7d9b8` passed all five jobs in [CI run 50655915090](https://github.com/dharineesh-812/healthbridge/actions/runs/50655915090). Production data cutover and cloud provisioning await approval. The Stage 8 monolith holds the original rollback data.
+
+## Monorepo restructuring
+
+The local repository was moved into `backend/` and `frontend/`, with infrastructure assets under `infrastructure/` and launch and verification scripts under `scripts/`. The Maven reactor, service Dockerfiles, CI paths and Compose build contexts and mounts follow this layout. The root Compose manifest is now `docker-compose.yml` and retains the existing `healthbridge` project name. The split and legacy release overlays retain their project and volume settings. The final staged restructuring requires approval before commit and push.
+
+Verification on 21 December 2026 passed the two-module Maven package, three independent OAuth integration tests, ten targeted Core identity and appointment tests, and the frontend lint, 29 unit tests and production build. The 100-request booking race again produced one booking and 99 conflicts. Both relocated backend Docker images built using the existing cache. The base, split HTTPS and legacy release Compose configurations validated. The existing HTTPS preview restarted with 10 MySQL and 10 PostgreSQL identity rows before and after startup. Chromium verified registration, PKCE, profile onboarding, authorization, password change, session restoration, logout and administrator operations. The moved two-service launch and stop scripts passed, and all HealthBridge named volumes matched the pre-test inventory. The compatibility scripts passed PowerShell syntax validation. Actionlint and a redacted Gitleaks candidate scan passed. Full remote CI for this restructuring follows approved synchronization.
 
 ## Stage 1 verification
 
 | Feature | Implementation status | Verification evidence | Required action |
 | --- | --- | --- | --- |
-| Foundation and identity schema | VERIFIED | PostgreSQL accepted Flyway migrations. The live direct and proxied health endpoints returned `UP`. Identity integration tests use the migrated PostgreSQL schema. | Re-run `mvnw.cmd verify` after schema or identity changes. |
+| Foundation and identity schema | VERIFIED | PostgreSQL accepted Flyway migrations. The live direct and proxied health endpoints returned `UP`. Identity integration tests use the migrated PostgreSQL schema. | Re-run `backend/mvnw.cmd -f backend/pom.xml verify` after schema or identity changes. |
 | Patient, doctor and researcher registration | VERIFIED | The identity Testcontainers suite and Chrome workflow exercise all three roles and persisted profiles. Password storage uses BCrypt. | None. |
 | Administrator provisioning and professional verification | VERIFIED | The provisioned local administrator signed in and approved synthetic professional accounts in Chrome. Integration tests cover the verification and authorization rules. | Supply private administrator credentials through the environment in each deployment. |
 | Login, refresh rotation, logout and `GET /auth/me` | VERIFIED | Identity tests cover JWT issuance, rotation, revocation, unauthorized access and ownership. Chrome signs in, restores the session and signs out. The appointment browser fixture reads `/auth/me` for the correct doctor's identity. | None. |
@@ -66,7 +72,7 @@ The existing Stage 1 and Stage 2 working-tree implementations were retained. V5 
 
 - On 2 December 2026, Maven `clean verify` passed all 19 tests, including 16 PostgreSQL integration tests and three unit tests. The standalone TypeScript check, React production build, and all 12 Vitest tests passed. All three Chrome workflows passed after restarting the stack. The appointment browser run recorded zero console errors and failed API calls.
 - The running PostgreSQL 17.12 database reported successful Flyway versions 1–7 and all 18 requested tables. Live schema inspection confirmed two appointment exclusion constraints and three booking and queue partial unique indexes. Swagger UI returned HTTP 200, and OpenAPI exposed 25 Stage 3 paths.
-- Run `mvnw.cmd verify` for backend builds and isolated PostgreSQL tests. Run `npm.cmd run build` and `npm.cmd test` under `frontend` for the React build and unit tests.
+- Run `backend/mvnw.cmd -f backend/pom.xml verify` for backend builds and isolated PostgreSQL tests. Run `npm.cmd run build` and `npm.cmd test` under `frontend` for the React build and unit tests.
 - With the configured local app running, execute `node e2e/identity.mjs`, `node e2e/discovery.mjs`, and `node e2e/appointments.mjs` under `frontend`. Tests use synthetic accounts and unique fixtures. Use the locally provisioned administrator from the ignored `.env`.
 - The verified development endpoints use frontend port 5173, backend port 8080, and PostgreSQL port 5433. Swagger UI is at `/swagger-ui/index.html` on the backend. Existing startup and shutdown scripts retain the local database volume.
 - The code targets Java 21. The verification host used JDK 25.0.4.1 with `--release 21`. See [appointment engine limits and configuration](APPOINTMENT_ENGINE.md#configuration) for publication cadence, currency, video consultations and queue position.

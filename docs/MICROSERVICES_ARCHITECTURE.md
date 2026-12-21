@@ -36,4 +36,4 @@ This document records the design and progress of the transformation. See [projec
 | Core | PostgreSQL 17.12 | HTTP 8082, database 15432 |
 | React edge | None | HTTP 5173 |
 
-The application source is split into `oauth-service/`, `core-service/` and the existing `frontend/`. Maven builds each service independently. Post-cutover credential removal remains approval-gated. See [OAuth Service](OAUTH_SERVICE.md), [Core Service](CORE_SERVICE.md), [security](OAUTH2_SECURITY.md), [identity events](IDENTITY_EVENTS.md), [inter-service communication](INTER_SERVICE_COMMUNICATION.md), [failure recovery](FAILURE_RECOVERY.md) and [database migration](DATABASE_MIGRATION.md).
+The application source is split into `backend/oauth-service/`, `backend/core-service/` and the existing `frontend/`. Maven builds each service independently. Post-cutover credential removal remains approval-gated. See [OAuth Service](OAUTH_SERVICE.md), [Core Service](CORE_SERVICE.md), [security](OAUTH2_SECURITY.md), [identity events](IDENTITY_EVENTS.md), [inter-service communication](INTER_SERVICE_COMMUNICATION.md), [failure recovery](FAILURE_RECOVERY.md) and [database migration](DATABASE_MIGRATION.md).

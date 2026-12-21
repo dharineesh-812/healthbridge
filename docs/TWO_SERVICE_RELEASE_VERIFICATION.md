@@ -1,6 +1,6 @@
 # HealthBridge two-service release verification
 
-Local release verification completed on 20 December 2026. The working tree contains the independently buildable services and deployment configuration. The original monolith and persistent data remain available for rollback. Commit, push and production cutover require approval.
+Local release verification completed on 20 December 2026. The approved release was subsequently committed and pushed, and all five GitHub Actions jobs passed on `3b7d9b8`. The repository paths in this report reflect the later monorepo restructuring. The original monolith and persistent data remain available for rollback. Production cutover requires approval.
 
 ## Architecture and ownership
 
@@ -18,7 +18,7 @@ flowchart LR
   C -. JWKS and sensitive introspection .-> O
 ```
 
-The previous backend was one modular Spring Boot application. The new Maven reactor has `oauth-service/` and `core-service/`, with independent executable jars and image builds. The existing `frontend/` remains a React and TypeScript application. OAuth owns authentication, identity and OAuth authorization records in MySQL. Core owns profiles, discovery, appointments, simulated insurance, clinical data, consent, research and healthcare event processing in PostgreSQL. The separate data networks restrict each service to its own database.
+The previous backend was one modular Spring Boot application. The new Maven reactor has `backend/oauth-service/` and `backend/core-service/`, with independent executable jars and image builds. The existing `frontend/` remains a React and TypeScript application. OAuth owns authentication, identity and OAuth authorization records in MySQL. Core owns profiles, discovery, appointments, simulated insurance, clinical data, consent, research and healthcare event processing in PostgreSQL. The separate data networks restrict each service to its own database.
 
 ## Local service addresses
 
@@ -68,15 +68,15 @@ For a fresh isolated development preview, generate a private environment and use
 
 ```powershell
 node scripts/make-two-service-env.mjs .dev-runtime/split-preview.env
-.\start-two-service.ps1 -EnvironmentFile .dev-runtime\split-preview.env
-.\stop-two-service.ps1 -EnvironmentFile .dev-runtime\split-preview.env
+.\scripts\start-two-service.ps1 -EnvironmentFile .dev-runtime\split-preview.env
+.\scripts\stop-two-service.ps1 -EnvironmentFile .dev-runtime\split-preview.env
 ```
 
-For the HTTPS release use the manifests `compose.yaml`, `compose.two-service.yaml` and `compose.two-service.release.yaml` with the reviewed commit-tagged images. The detailed deployment and recovery instructions are in [DEPLOYMENT.md](DEPLOYMENT.md) and [DATABASE_MIGRATION.md](DATABASE_MIGRATION.md).
+For the HTTPS release use the manifests `docker-compose.yml`, `compose.two-service.yaml` and `compose.two-service.release.yaml` with the reviewed commit-tagged images. The detailed deployment and recovery instructions are in [DEPLOYMENT.md](DEPLOYMENT.md) and [DATABASE_MIGRATION.md](DATABASE_MIGRATION.md).
 
 ## Remaining production gates and limitations
 
-- The user must approve the commit and push. GitHub CI must then verify the resulting SHA. The publishing workflow scans the exact tagged images before publishing them.
+- The preceding release passed GitHub CI on `3b7d9b8`. The monorepo restructuring requires separate commit and push approval, followed by CI on its resulting SHA. The publishing workflow scans the exact tagged images before publishing them.
 - Production cutover requires a current backup, credential and identity migration reconciliation, protected signing-key and environment configuration, and approval for hosting and any persistent data cleanup.
 - Legacy password hashes and refresh grants are retained in the original PostgreSQL schema during the rollback window. Removal requires an approved cutover and cleanup procedure. Rolling back after new split writes requires separate reconciliation.
 - Browser HTTP sessions are held in process memory and require reauthentication following an OAuth restart. OAuth authorization records persist in MySQL.

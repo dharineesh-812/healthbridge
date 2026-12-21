@@ -34,4 +34,4 @@ Keep the previous release manifest and its versioned images. For an application 
 
 For the split candidate, monitor OAuth readiness at `/actuator/health/readiness`, Core readiness at `/api/v1/health/readiness`, and both through the frontend `/oauth-readyz` and `/readyz`. Check MySQL identity outbox pending counts, PostgreSQL identity versions, queue depth and dead-letter queue counts after broker recovery. Inspect only bounded diagnostic logs and avoid logging tokens or patient details. See [failure recovery](FAILURE_RECOVERY.md).
 
-Start and stop an isolated project using `start-two-service.ps1` and `stop-two-service.ps1` with the same private environment file and project name. The stop script retains containers and persistent volumes. Restore existing installations through the guarded [migration procedure](DATABASE_MIGRATION.md).
+Start and stop an isolated project using `scripts/start-two-service.ps1` and `scripts/stop-two-service.ps1` with the same private environment file and project name. The stop script retains containers and persistent volumes. Restore existing installations through the guarded [migration procedure](DATABASE_MIGRATION.md).

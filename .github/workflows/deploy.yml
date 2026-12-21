@@ -53,11 +53,11 @@ jobs:
             image="$repository/$service:$GITHUB_SHA"
             build_args=()
             case "$service" in
-              backend|core-service) context=.; dockerfile=Dockerfile ;;
-              oauth-service) context=.; dockerfile=oauth-service/Dockerfile ;;
+              backend|core-service) context=.; dockerfile=backend/core-service/Dockerfile ;;
+              oauth-service) context=.; dockerfile=backend/oauth-service/Dockerfile ;;
               frontend|frontend-split) context=frontend; dockerfile=frontend/Dockerfile ;;
-              minio) context=infra/minio; dockerfile=infra/minio/Dockerfile ;;
-              *) context=infra/release; dockerfile="infra/release/$service.Dockerfile" ;;
+              minio) context=infrastructure/docker/minio; dockerfile=infrastructure/docker/minio/Dockerfile ;;
+              *) context=infrastructure/docker/release; dockerfile="infrastructure/docker/release/$service.Dockerfile" ;;
             esac
             if [[ "$service" == frontend-split ]]; then
               build_args+=(--build-arg VITE_HEALTHBRIDGE_TWO_SERVICE=1)
@@ -65,7 +65,7 @@ jobs:
             docker buildx build --load --label "$source" -f "$dockerfile" -t "$image" "${build_args[@]}" "$context"
             targets+=("$service=$image")
           done
-          bash scripts/scan-release-images.sh "$RUNNER_TEMP/healthbridge-publish-scans" "${targets[@]}"
+          bash scripts/verification/scan-release-images.sh "$RUNNER_TEMP/healthbridge-publish-scans" "${targets[@]}"
           for service in "${services[@]}"; do
             docker push "$repository/$service:$GITHUB_SHA"
           done
@@ -95,11 +95,11 @@ jobs:
           printf '%s\n' "$KEY" > "$RUNNER_TEMP/healthbridge_ssh"
           printf '%s\n' "$HOST_KEYS" > "$RUNNER_TEMP/healthbridge_known_hosts"
           trap 'rm -f "$RUNNER_TEMP/healthbridge_ssh" "$RUNNER_TEMP/healthbridge_known_hosts"' EXIT
-          tar -czf "$RUNNER_TEMP/release.tar.gz" compose.release.yaml infra/release \
-            infra/minio/start.sh infra/minio/initialize.sh
+          tar -czf "$RUNNER_TEMP/release.tar.gz" compose.release.yaml infrastructure/docker/release \
+            infrastructure/docker/minio/start.sh infrastructure/docker/minio/initialize.sh
           ssh_args=(-i "$RUNNER_TEMP/healthbridge_ssh" -o BatchMode=yes -o StrictHostKeyChecking=yes \
             -o "UserKnownHostsFile=$RUNNER_TEMP/healthbridge_known_hosts")
           target="$SSH_USER@$HOST"
           scp "${ssh_args[@]}" "$RUNNER_TEMP/release.tar.gz" "$target:healthbridge-$GITHUB_SHA.tar.gz"
           ssh "${ssh_args[@]}" "$target" bash -s -- "$GITHUB_SHA" "ghcr.io/${GITHUB_REPOSITORY,,}" < scripts/deploy-release.sh
-          node scripts/smoke-release.mjs "$PUBLIC_URL"
+          node scripts/verification/smoke-release.mjs "$PUBLIC_URL"

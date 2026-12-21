@@ -23,17 +23,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
       - uses: actions/setup-java@dd06d9cba3e5552c54d9f8ea23572deb30010f7c # v6.0.0
-        with: {distribution: temurin, java-version: '21', cache: maven}
+        with: {distribution: temurin, java-version: '21', cache: maven, cache-dependency-path: 'backend/**/pom.xml'}
       - if: matrix.module == 'core-service'
-        run: docker build -t healthbridge-storage:2026-12-16 infra/minio
+        run: docker build -t healthbridge-storage:2026-12-16 infrastructure/docker/minio
       - run: bash ./mvnw --batch-mode --no-transfer-progress -pl '${{ matrix.module }}' verify
+        working-directory: backend
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:
           name: ${{ matrix.module }}-verification
           path: |
-            ${{ matrix.module }}/target/surefire-reports/*.xml
-            ${{ matrix.module }}/target/healthbridge-*.jar
+            backend/${{ matrix.module }}/target/surefire-reports/*.xml
+            backend/${{ matrix.module }}/target/healthbridge-*.jar
           if-no-files-found: warn
 
   frontend:
@@ -59,7 +60,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
       - name: Validate split Compose configuration
-        run: POSTGRES_PASSWORD=ci-config-placeholder docker compose -f compose.yaml -f compose.two-service.yaml --profile identity --profile medical --profile reliability --profile two-service config --quiet
+        run: POSTGRES_PASSWORD=ci-config-placeholder docker compose -f docker-compose.yml -f compose.two-service.yaml --profile identity --profile medical --profile reliability --profile two-service config --quiet
       - uses: actions/setup-java@dd06d9cba3e5552c54d9f8ea23572deb30010f7c # v6.0.0
         with: {distribution: temurin, java-version: '21'}
       - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
@@ -71,9 +72,9 @@ jobs:
           sudo chgrp 10001 "$RUNNER_TEMP/healthbridge-split.env.p12"
           sudo chmod 640 "$RUNNER_TEMP/healthbridge-split.env.p12"
       - name: Build independent service and frontend images
-        run: docker compose -p healthbridge-split-ci --env-file "$SPLIT_ENV" -f compose.yaml -f compose.two-service.yaml --profile identity --profile medical --profile reliability --profile two-service build oauth-service core-service frontend mysql postgres redis rabbitmq minio
+        run: docker compose -p healthbridge-split-ci --env-file "$SPLIT_ENV" -f docker-compose.yml -f compose.two-service.yaml --profile identity --profile medical --profile reliability --profile two-service build oauth-service core-service frontend mysql postgres redis rabbitmq minio
       - name: Start isolated two-service preview
-        run: docker compose -p healthbridge-split-ci --env-file "$SPLIT_ENV" -f compose.yaml -f compose.two-service.yaml --profile identity --profile medical --profile reliability --profile two-service up -d --no-build --wait --wait-timeout 240
+        run: docker compose -p healthbridge-split-ci --env-file "$SPLIT_ENV" -f docker-compose.yml -f compose.two-service.yaml --profile identity --profile medical --profile reliability --profile two-service up -d --no-build --wait --wait-timeout 240
       - name: Verify OAuth and Core through Chromium
         working-directory: frontend
         run: |
@@ -84,11 +85,11 @@ jobs:
         run: |
           targets=()
           for service in oauth-service core-service frontend postgres redis rabbitmq minio mysql; do
-            container=$(docker compose -p healthbridge-split-ci --env-file "$SPLIT_ENV" -f compose.yaml -f compose.two-service.yaml --profile identity --profile medical --profile reliability --profile two-service ps -q "$service")
+            container=$(docker compose -p healthbridge-split-ci --env-file "$SPLIT_ENV" -f docker-compose.yml -f compose.two-service.yaml --profile identity --profile medical --profile reliability --profile two-service ps -q "$service")
             image=$(docker inspect --format '{{.Image}}' "$container")
             targets+=("$service=$image")
           done
-          bash scripts/scan-release-images.sh "$RUNNER_TEMP/healthbridge-split-scans" "${targets[@]}"
+          bash scripts/verification/scan-release-images.sh "$RUNNER_TEMP/healthbridge-split-scans" "${targets[@]}"
       - name: Verify the production HTTPS edge
         env:
           HEALTHBRIDGE_PUBLIC_URL: https://localhost:18444
@@ -96,18 +97,18 @@ jobs:
           HEALTHBRIDGE_HTTP_PORT: '18082'
           HEALTHBRIDGE_HTTPS_PORT: '18444'
         run: |
-          docker compose -p healthbridge-split-ci --env-file "$SPLIT_ENV" -f compose.yaml -f compose.two-service.yaml --profile identity --profile medical --profile reliability --profile two-service down
+          docker compose -p healthbridge-split-ci --env-file "$SPLIT_ENV" -f docker-compose.yml -f compose.two-service.yaml --profile identity --profile medical --profile reliability --profile two-service down
           node scripts/make-two-service-env.mjs "$RUNNER_TEMP/healthbridge-split-tls.env"
           sudo chgrp 10001 "$RUNNER_TEMP/healthbridge-split-tls.env.p12"
           sudo chmod 640 "$RUNNER_TEMP/healthbridge-split-tls.env.p12"
-          options=(-p healthbridge-split-tls-ci --env-file "$RUNNER_TEMP/healthbridge-split-tls.env" -f compose.yaml -f compose.two-service.yaml -f compose.two-service.release.yaml --profile identity --profile medical --profile reliability --profile two-service)
+          options=(-p healthbridge-split-tls-ci --env-file "$RUNNER_TEMP/healthbridge-split-tls.env" -f docker-compose.yml -f compose.two-service.yaml -f compose.two-service.release.yaml --profile identity --profile medical --profile reliability --profile two-service)
           docker compose "${options[@]}" config --quiet
           docker compose "${options[@]}" build tls
           docker compose "${options[@]}" up -d --no-build --wait --wait-timeout 240
           docker compose "${options[@]}" cp tls:/data/caddy/pki/authorities/local/root.crt "$RUNNER_TEMP/split-ca.crt"
           export NODE_EXTRA_CA_CERTS="$RUNNER_TEMP/split-ca.crt"
           export HEALTHBRIDGE_TEST_CERT_PIN
-          HEALTHBRIDGE_TEST_CERT_PIN=$(node scripts/local-tls-pin.mjs "$HEALTHBRIDGE_PUBLIC_URL")
+          HEALTHBRIDGE_TEST_CERT_PIN=$(node scripts/verification/local-tls-pin.mjs "$HEALTHBRIDGE_PUBLIC_URL")
           test -n "$HEALTHBRIDGE_TEST_CERT_PIN"
           cd frontend
           HEALTHBRIDGE_SPLIT_TEST_URL="$HEALTHBRIDGE_PUBLIC_URL" HEALTHBRIDGE_SPLIT_ADMIN_ENV="$RUNNER_TEMP/healthbridge-split-tls.env" node e2e/two-service.mjs
@@ -120,10 +121,10 @@ jobs:
           HEALTHBRIDGE_HTTPS_PORT: '18444'
         run: |
           if test -f "$RUNNER_TEMP/healthbridge-split-tls.env"; then
-            docker compose -p healthbridge-split-tls-ci --env-file "$RUNNER_TEMP/healthbridge-split-tls.env" -f compose.yaml -f compose.two-service.yaml -f compose.two-service.release.yaml --profile identity --profile medical --profile reliability --profile two-service down
+            docker compose -p healthbridge-split-tls-ci --env-file "$RUNNER_TEMP/healthbridge-split-tls.env" -f docker-compose.yml -f compose.two-service.yaml -f compose.two-service.release.yaml --profile identity --profile medical --profile reliability --profile two-service down
           fi
           if test -n "$SPLIT_ENV" && test -f "$SPLIT_ENV"; then
-            docker compose -p healthbridge-split-ci --env-file "$SPLIT_ENV" -f compose.yaml -f compose.two-service.yaml --profile identity --profile medical --profile reliability --profile two-service down
+            docker compose -p healthbridge-split-ci --env-file "$SPLIT_ENV" -f docker-compose.yml -f compose.two-service.yaml --profile identity --profile medical --profile reliability --profile two-service down
           fi
 
   release:
@@ -152,13 +153,13 @@ jobs:
           docker compose --env-file "$PREVIEW_ENV" -f compose.release.yaml --profile tls config --quiet
           docker compose --env-file "$PREVIEW_ENV" -f compose.release.yaml --profile tls build backend frontend minio postgres redis rabbitmq tls
           docker compose --env-file "$PREVIEW_ENV" -f compose.release.yaml --profile tls up -d --no-build --wait --wait-timeout 240
-          node scripts/smoke-release.mjs
+          node scripts/verification/smoke-release.mjs
           for _ in {1..10}; do
             docker cp healthbridge-release-tls-1:/data/caddy/pki/authorities/local/root.crt "$RUNNER_TEMP/preview-ca.crt" && break
             sleep 2
           done
           test -s "$RUNNER_TEMP/preview-ca.crt"
-          NODE_EXTRA_CA_CERTS="$RUNNER_TEMP/preview-ca.crt" node scripts/smoke-release.mjs https://localhost:18443
+          NODE_EXTRA_CA_CERTS="$RUNNER_TEMP/preview-ca.crt" node scripts/verification/smoke-release.mjs https://localhost:18443
       - name: Verify the release with Chromium
         working-directory: frontend
         env:
@@ -177,7 +178,7 @@ jobs:
             image=$(docker inspect --format '{{.Image}}' "$container")
             targets+=("$service=$image")
           done
-          bash scripts/scan-release-images.sh "$RUNNER_TEMP/healthbridge-scans" "${targets[@]}"
+          bash scripts/verification/scan-release-images.sh "$RUNNER_TEMP/healthbridge-scans" "${targets[@]}"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:

@@ -2,7 +2,7 @@
 param([switch]$NoBrowser)
 
 $ErrorActionPreference = 'Stop'
-$root = $PSScriptRoot
+$root = Split-Path -Parent $PSScriptRoot
 $frontend = Join-Path $root 'frontend'
 $runtime = Join-Path $root '.dev-runtime'
 $stateFile = Join-Path $runtime 'state.json'
@@ -216,8 +216,8 @@ try {
         if (!(Get-Setting HEALTHBRIDGE_SECURE_COOKIES '')) {
             Add-Content -LiteralPath (Join-Path $root '.env') -Value 'HEALTHBRIDGE_SECURE_COOKIES=false'
         }
-        Invoke-Checked (Join-Path $root 'mvnw.cmd') @('-f', 'core-service/pom.xml', '-DskipTests', 'package')
-        $jar = Join-Path $root 'core-service\target\healthbridge-core-0.1.0-SNAPSHOT.jar'
+        Invoke-Checked (Join-Path $root 'backend/mvnw.cmd') @('-f', 'backend/core-service/pom.xml', '-DskipTests', 'package')
+        $jar = Join-Path $root 'backend\core-service\target\healthbridge-core-0.1.0-SNAPSHOT.jar'
         $javaArgs = @('-Duser.timezone=UTC', '-jar', ('"' + $jar + '"'), '--server.address=127.0.0.1')
         if ((Get-Setting HEALTHBRIDGE_DEV_SEED 'false') -eq 'true') { $javaArgs += '--spring.profiles.include=dev' }
         $backend = Start-DevProcess 'backend' $java $javaArgs $root
