@@ -11,6 +11,13 @@ const browser = await chromium.launch({...(process.env.CI ? {} : {channel:"chrom
   ...(localPin ? {args:[`--ignore-certificate-errors-spki-list=${localPin}`]} : {})});
 const page = await browser.newPage();
 try {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto(base);
+  await expect(page.getByRole("heading", { name: "Find and manage your care" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "System status" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Open navigation" })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+  await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto(`${base}/register/patient`);
   await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);

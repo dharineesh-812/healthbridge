@@ -6,9 +6,23 @@
 | --- | --- |
 | `GET /api/v1/health` | Overall Spring Boot and PostgreSQL health. Normal results are HTTP 200 with `{"status":"UP"}` and HTTP 503 with `{"status":"DOWN"}`. |
 
-The frontend calls the relative URL `/api/v1/health`. Vite forwards it to Spring Boot during local development.
+Operational monitoring can call `/api/v1/health`. Vite forwards API requests to Spring Boot during local development.
 
-## Identity endpoints
+## Two-service identity endpoints
+
+The same-origin edge routes these paths to OAuth Service. Healthcare profile endpoints remain in Core. The public OpenID discovery document is available at `/.well-known/openid-configuration`, with public verification keys at `/oauth2/jwks`.
+
+| Access | Method and path |
+| --- | --- |
+| Public | `GET /api/v1/auth/csrf`, `POST /api/v1/auth/register/{patient,doctor,researcher}`, `GET /api/v1/auth/start` |
+| OAuth browser flow | `GET /oauth/sign-in`, `/oauth2/authorize`, `/login/oauth2/code/healthbridge` |
+| Session | `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, `GET /api/v1/auth/identity` |
+| Signed-in account | `POST /api/v1/auth/password`, Core `GET /api/v1/auth/me` and role-specific profile endpoints |
+| Administrator | `GET /api/v1/auth/admin/users`, `PATCH /api/v1/auth/admin/users/{id}/status`, `GET /api/v1/auth/admin/operations` |
+
+The authorization code exchange uses S256 PKCE. The OAuth service keeps rotating refresh grants server-side and the browser keeps its short-lived access token in memory. Protected Core requests use the bearer token and write requests include the CSRF token. See [OAuth security](OAUTH2_SECURITY.md).
+
+## Legacy rollback identity endpoints
 
 | Access | Method and path |
 | --- | --- |

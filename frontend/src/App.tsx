@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { ArrowRight, Building2, CalendarDays, FileHeart, LockKeyhole, Menu, Search, ShieldCheck, Stethoscope } from "lucide-react";
-import { HealthPanel } from "./health/HealthPanel";
 import { Brand } from "./ui/Brand";
 import { Dialog, IconButton } from "./ui/primitives";
 
@@ -88,7 +87,6 @@ export function App() {
           <h3>{title}</h3><p>{detail}</p>
         </li>)}</ol>
       </section>
-      <div className="shell"><HealthPanel /></div>
     </main>
     <footer className="site-footer">
       <div className="shell footer-inner">
@@ -96,7 +94,7 @@ export function App() {
         <div><h2>Explore</h2><nav aria-label="Product navigation"><a href="/discovery/doctors">Find doctors</a>
           <a href="/discovery/hospitals">Hospitals</a><a href="/dashboard">My account</a></nav></div>
         <div id="privacy"><h2>Privacy and support</h2><p>Patients manage access through their record workspace.</p>
-          <nav aria-label="Privacy and support"><a href="/medical-records/access">Record access</a><a href="#system-status">Check service status</a></nav></div>
+          <nav aria-label="Privacy and support"><a href="/medical-records/access">Record access</a></nav></div>
       </div>
     </footer>
   </div>;

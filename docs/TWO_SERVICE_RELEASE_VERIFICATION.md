@@ -76,11 +76,11 @@ For the HTTPS release use the manifests `docker-compose.yml`, `compose.two-servi
 
 ## Remaining production gates and limitations
 
-- The preceding release passed GitHub CI on `3b7d9b8`. The monorepo restructuring requires separate commit and push approval, followed by CI on its resulting SHA. The publishing workflow scans the exact tagged images before publishing them.
+- The preceding release passed GitHub CI on `3b7d9b8`. The approved monorepo restructuring passed all five jobs on `2a7cae7` ([run 50842294185](https://github.com/dharineesh-812/healthbridge/actions/runs/50842294185)). The publishing workflow scans the exact tagged images before publishing them.
 - Production cutover requires a current backup, credential and identity migration reconciliation, protected signing-key and environment configuration, and approval for hosting and any persistent data cleanup.
 - Legacy password hashes and refresh grants are retained in the original PostgreSQL schema during the rollback window. Removal requires an approved cutover and cleanup procedure. Rolling back after new split writes requires separate reconciliation.
 - Browser HTTP sessions are held in process memory and require reauthentication following an OAuth restart. OAuth authorization records persist in MySQL.
-- The existing account roles are assigned at registration or administrator provisioning. Arbitrary role reassignment across healthcare ownership boundaries needs a domain-specific migration policy. Password reset was outside the existing feature set.
+- Account roles are assigned at registration or administrator provisioning and remain fixed under the approved production policy. A different role requires a separate account, preserving the original healthcare ownership and consent relationships. Password reset was outside the existing feature set.
 - The 100-request race proves the preserved transactional Core implementation with the compatibility authentication profile. The split browser test independently exercises live appointment booking and waitlist flows.
 - Production medical upload scanning requires the configured scanner. The migrated local rehearsal uses the existing synthetic-data development scanner policy.
 - Split publication is configured in CI/CD. Production host rollout and provisioning require authorization and the migration procedure. The local HTTPS preview is a development verification environment.

@@ -26,7 +26,7 @@ docker compose --env-file .env.release -f compose.release.yaml up -d --no-build 
 node scripts/verification/smoke-release.mjs http://127.0.0.1:18080
 ```
 
-Use `--profile tls` for the Caddy service. With `HEALTHBRIDGE_PUBLIC_URL=https://localhost`, Caddy issues a local certificate. Pass its root explicitly to the test client or use the browser harness's loopback-only local CA option. Environment variables `HEALTHBRIDGE_HTTP_PORT` and `HEALTHBRIDGE_HTTPS_PORT` let the preview use other host ports. Use the existing `scripts/start-dev.ps1` and its documented synthetic fixture flags for a writable demo with medical and research flows.
+Use `--profile tls` for the Caddy service. With `HEALTHBRIDGE_PUBLIC_URL=https://localhost`, Caddy issues a local certificate. Pass its root explicitly to the test client or use the browser harness's loopback-only local CA option. Environment variables `HEALTHBRIDGE_HTTP_PORT` and `HEALTHBRIDGE_HTTPS_PORT` let the preview use other host ports. Use `scripts/start-dev.ps1 -Legacy` and its documented synthetic fixture flags for a writable legacy demo with medical and research flows.
 
 ## Approval and host setup
 

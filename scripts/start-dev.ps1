@@ -1,7 +1,21 @@
 [CmdletBinding()]
-param([switch]$NoBrowser)
+param(
+    [switch]$NoBrowser,
+    [string]$EnvironmentFile,
+    [string]$ProjectName = 'healthbridge-two-service',
+    [switch]$NoBuild,
+    [switch]$Legacy
+)
 
 $ErrorActionPreference = 'Stop'
+if (!$Legacy) {
+    if (!$EnvironmentFile) { throw 'Supply -EnvironmentFile for your existing split project, or generate a fresh preview environment as described in README.md.' }
+    & (Join-Path $PSScriptRoot 'start-two-service.ps1') -EnvironmentFile $EnvironmentFile -ProjectName $ProjectName -NoBuild:$NoBuild -OpenBrowser:(!$NoBrowser)
+    return
+}
+if ($EnvironmentFile -or $NoBuild -or $PSBoundParameters.ContainsKey('ProjectName')) {
+    throw 'Split-project options cannot be used with -Legacy.'
+}
 $root = Split-Path -Parent $PSScriptRoot
 $frontend = Join-Path $root 'frontend'
 $runtime = Join-Path $root '.dev-runtime'

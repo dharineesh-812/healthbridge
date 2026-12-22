@@ -1,5 +1,15 @@
 # Security and privacy
 
+## Two-service security
+
+The primary release uses Spring Authorization Server with Authorization Code and S256 PKCE, RSA signing from a protected PKCS12 key, published JWKS, exact redirect registration, rotating server-held refresh grants and Secure HttpOnly browser sessions under HTTPS. MySQL owns account status, grant revocation, and identity rate limits. Core locally verifies signature, issuer, audience, expiry, scope, account role and projection version. Medical, research and administrator operations requiring current identity authorization use online token activity checks and fail closed when OAuth is unreachable. Account changes enter a transactional MySQL outbox and synchronize to Core through RabbitMQ.
+
+The approved production policy fixes a healthcare account's role at registration or administrator provisioning. A person who needs a different role creates a separate account and completes its applicable verification workflow. The original account retains its resource ownership, clinical records, appointments and consent relationships.
+
+The split release verified all nine image IDs with zero critical and zero fixable-high vulnerabilities at the recorded scan. One upstream storage high finding lacked a published fix. See [OAuth policy](OAUTH2_SECURITY.md), [failure recovery](FAILURE_RECOVERY.md) and [release verification](TWO_SERVICE_RELEASE_VERIFICATION.md).
+
+## Original compatibility release security
+
 HealthBridge uses synthetic data for development, verification, and portfolio demonstrations. Normal production-mode startup disables the Swagger endpoints, rejects the `dev` profile and scanner bypass, and requires secure cookies, an HTTPS origin and deployment secrets. The separate `portfolio` profile limits the public demo to read-only use, with exceptions for authentication and the rate-limited provider match. Keep all writable demonstration journeys on an isolated loopback instance.
 
 | Boundary | Controls and evidence |

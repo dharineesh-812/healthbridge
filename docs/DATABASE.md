@@ -19,7 +19,7 @@ erDiagram
 
 The historical relationship from slot to appointments includes cancellations. A partial unique index allows only one active booking per slot.
 
-## Current schema
+## Healthcare schema and legacy identity tables
 
 PostgreSQL and Flyway manage the schema. V2 adds users, role-specific profiles, refresh tokens and administrator audit history. Hibernate validates its mapped schema at startup. Write later schema changes in new migrations so deployed checksums remain valid.
 

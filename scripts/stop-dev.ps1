@@ -1,7 +1,19 @@
 [CmdletBinding()]
-param()
+param(
+    [string]$EnvironmentFile,
+    [string]$ProjectName = 'healthbridge-two-service',
+    [switch]$Legacy
+)
 
 $ErrorActionPreference = 'Stop'
+if (!$Legacy) {
+    if (!$EnvironmentFile) { throw 'Supply the same -EnvironmentFile and -ProjectName used when starting the split project.' }
+    & (Join-Path $PSScriptRoot 'stop-two-service.ps1') -EnvironmentFile $EnvironmentFile -ProjectName $ProjectName
+    return
+}
+if ($EnvironmentFile -or $PSBoundParameters.ContainsKey('ProjectName')) {
+    throw 'Split-project options cannot be used with -Legacy.'
+}
 $runtime = Join-Path (Split-Path -Parent $PSScriptRoot) '.dev-runtime'
 $stateFile = Join-Path $runtime 'state.json'
 if (!(Test-Path -LiteralPath $runtime)) {

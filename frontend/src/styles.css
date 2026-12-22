@@ -56,7 +56,7 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 .portal main button[aria-pressed="true"] { background: var(--teal-dark); color: white; border-color: var(--teal-dark); }
 .avatar { display: inline-grid; place-items: center; width: 43px; height: 43px; flex: 0 0 auto; background: var(--wash);
   color: var(--teal-dark); font-size: .86rem; border-radius: 10px; font-weight: 850; }
-.metric-icon, .empty-icon, .feature-icon, .status-icon { display: grid; place-items: center; flex: 0 0 auto; width: 38px; height: 38px;
+.metric-icon, .empty-icon, .feature-icon { display: grid; place-items: center; flex: 0 0 auto; width: 38px; height: 38px;
   border-radius: 8px; background: var(--wash); color: var(--teal-dark); }
 .status-badge { display: inline-flex; align-items: center; gap: .35rem; padding: .23rem .56rem; border-radius: 20px; font-size: .73rem;
   font-weight: 790; line-height: 1.35; vertical-align: middle; color: var(--secondary); background: #eaf0f5; text-transform: capitalize; }
@@ -135,26 +135,15 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 @media (min-width: 1920px) { .feature-grid { grid-template-columns: repeat(6,minmax(0,1fr)); } }
 .journey { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 1rem; margin-block-start: 1rem; }
 .journey li { border-top: 2px solid var(--line); padding-block: .7rem; }
-.health-section { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.1fr); gap: 1.1rem;
-  padding: 1.05rem; margin-block: 1rem 2.75rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
-.health-heading, .health-result { display: flex; align-items: flex-start; gap: .75rem; }
-.health-result { justify-content: space-between; flex-wrap: wrap; }
-.health-heading h2 { font-size: 1.12rem; font-weight: 830; }
-.health-heading p, .health-message p { color: var(--secondary); font-size: .83rem; }
-.health-message .status-label { font-weight: 830; color: var(--warning); }
-.health-message .status-label[data-tone="healthy"] { color: var(--success); }
-.health-message .status-label[data-tone="problem"] { color: var(--danger); }
 .site-footer { border-top: 1px solid var(--line); background: var(--page); }
 .footer-inner { display: grid; grid-template-columns: 1.2fr .9fr 1fr; gap: 1.25rem; padding-block: 1.8rem; font-size: .85rem; color: var(--secondary); }
 .footer-inner h2 { color: var(--ink); font-size: .95rem; margin-bottom: .45rem; }
 .footer-inner nav { display: grid; gap: .35rem; justify-items: start; }
 .footer-inner p { line-height: 1.6; max-width: 22rem; }
 .footer-inner .wordmark { margin-bottom: .65rem; }
-.spinning { animation: spin 1s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
 @media (max-width: 61rem) { .header-nav { gap: .85rem; } .landing-header .header-nav { display: none; } .landing-header .public-menu { display: inline-flex; } }
 @media (max-width: 47rem) {
-  .hero, .health-section { grid-template-columns: 1fr; }
+  .hero { grid-template-columns: 1fr; }
   .hero-search { justify-self: stretch; max-width: none; }
   .feature-grid, .journey { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .footer-inner { grid-template-columns: 1fr 1fr; }
@@ -164,6 +153,14 @@ button:disabled { opacity: .55; cursor: not-allowed; }
   .directory-header .public-menu { display: inline-flex; }
 }
 @media (max-width: 30rem) { .landing-header .public-login { display: none; } }
+@media (max-width: 22rem) {
+  .landing-header .header-content { gap: .25rem; flex-wrap: wrap; padding-block: .35rem; }
+  .landing-header .wordmark { font-size: 1.05rem; }
+  .landing-header .brand-icon { width: 30px; height: 30px; margin-inline-end: .3rem; }
+  .landing-header .public-actions { gap: .25rem; flex-shrink: 0; }
+  .landing-header .public-actions > .button-primary { padding-inline: .55rem; }
+  .landing-header .public-menu { flex: 0 0 42px; }
+}
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation-duration: .001s !important; transition-duration: .001s !important; }

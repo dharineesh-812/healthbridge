@@ -80,7 +80,7 @@ git clone https://github.com/dharineesh-812/healthbridge.git
 cd healthbridge
 New-Item -ItemType Directory -Force .dev-runtime | Out-Null
 node scripts/make-two-service-env.mjs .dev-runtime/split-preview.env
-.\scripts\start-two-service.ps1 -EnvironmentFile .dev-runtime\split-preview.env
+.\scripts\start-dev.ps1 -EnvironmentFile .dev-runtime\split-preview.env
 ```
 
 On Linux, make the generated signing key readable by container group 10001 with mode 0640 before Compose startup. Keep the environment file and matching signing key private. For an existing installation, reuse its configured project, credentials and volumes. Follow the [database migration procedure](docs/DATABASE_MIGRATION.md) before switching identity ownership.
@@ -90,10 +90,10 @@ Open [http://127.0.0.1:5173](http://127.0.0.1:5173). Default development backend
 Stop the same project while keeping its persistent data.
 
 ```powershell
-.\scripts\stop-two-service.ps1 -EnvironmentFile .dev-runtime\split-preview.env
+.\scripts\stop-dev.ps1 -EnvironmentFile .dev-runtime\split-preview.env
 ```
 
-The compatibility development launcher uses the root `.env` settings and retains the original PostgreSQL-backed identity flow. See the [local development and fixture guide](docs/LOCAL_DEVELOPMENT.md), [environment template](.env.example) and [deployment guide](docs/DEPLOYMENT.md).
+Use `-NoBuild` to reuse existing images and `-NoBrowser` to suppress opening the frontend. Supply the same `-ProjectName` at startup and shutdown when using a nondefault Compose project. The compatibility development launcher is available with `-Legacy` and uses the root `.env` settings for the original PostgreSQL-backed identity flow. See the [local development and fixture guide](docs/LOCAL_DEVELOPMENT.md), [environment template](.env.example) and [deployment guide](docs/DEPLOYMENT.md).
 
 ## Verification
 
@@ -111,7 +111,7 @@ npm test
 npm run build
 ```
 
-See [testing](docs/TESTING.md), [API documentation](docs/API.md), [database ownership](docs/DATABASE.md), [security](docs/SECURITY.md), and [project status](docs/PROJECT_STATUS.md).
+See [testing](docs/TESTING.md), [API documentation](docs/API.md), [database ownership](docs/DATABASE.md), [security](docs/SECURITY.md), [project status](docs/PROJECT_STATUS.md), and the [final architecture review](docs/FINAL_ARCHITECTURE_REPORT.md).
 
 ## Screenshots
 

@@ -28,9 +28,29 @@ See [release setup and deployment options](DEPLOYMENT.md), [security review](SEC
 | 7. Reliability | Reference caching, rate limits, transactional outbox, asynchronous notifications and jobs, and administrator operations. |
 | 8. Release | Refined UI, a synthetic portfolio profile, production-mode containers, delivery workflows, and operational guides. The public release is gated by security review and approval. |
 
-The backend is a modular monolith targeting Java 21. It uses Spring Boot 4.0, Spring Security, Spring Data JPA, Spring JDBC, Flyway, and PostgreSQL 17. Redis and RabbitMQ support caching and background events. New local and release installations use the maintained MinIO-compatible Silo object store. React, TypeScript, Vite, Tailwind CSS, Axios, and TanStack Query power the frontend. In development, Vite forwards same-origin API requests to Spring Boot. PostgreSQL owns the booking constraints and transaction state. See the [architecture overview](ARCHITECTURE.md).
+The compatibility environment runs the original modular monolith targeting Java 21. The split environment instead runs OAuth on MySQL and Core on PostgreSQL. Both use Spring Boot 4.0, Spring Security, and Flyway. Redis and RabbitMQ support caching and background events. New local and release installations use the maintained MinIO-compatible Silo object store. React, TypeScript, Vite, Tailwind CSS, Axios, and TanStack Query power the frontend. PostgreSQL owns the booking constraints and transaction state. See the [architecture overview](MICROSERVICES_ARCHITECTURE.md).
 
-## Run locally on Windows
+## Manual split startup
+
+Use the existing private environment file for the selected Compose project. For a fresh synthetic preview, generate it with the command in the README. Start Docker Desktop and run the following from the repository root. The named project is isolated from the legacy deployment.
+
+```powershell
+$options = @('-p', 'healthbridge-two-service', '--env-file', '.dev-runtime/split-preview.env', '-f', 'docker-compose.yml', '-f', 'compose.two-service.yaml', '--profile', 'identity', '--profile', 'reliability', '--profile', 'medical', '--profile', 'two-service')
+docker compose @options config --quiet
+docker compose @options build oauth-service core-service frontend minio mysql postgres redis rabbitmq
+docker compose @options up -d --no-build --wait --wait-timeout 240 mysql postgres rabbitmq redis minio
+docker compose @options up -d --no-build --wait --wait-timeout 240 oauth-service
+docker compose @options up -d --no-build --wait --wait-timeout 240 core-service
+docker compose @options up -d --no-build --wait --wait-timeout 240 frontend
+docker compose @options ps
+docker compose @options port frontend 8080
+# When finished
+docker compose @options stop
+```
+
+The build command may be skipped when the required images already exist. Check each command's exit status before proceeding. The launcher automatically checks disk space, Docker readiness and the actual published application ports.
+
+## Run the legacy rollback environment on Windows
 
 ### Accounts
 
@@ -43,16 +63,16 @@ The startup script generates a persistent local JWT signing key. Manual deployme
 Install a Java 21 JDK, Docker Desktop with Linux containers enabled, and Node.js 22.18+ from the 22 LTS line or Node.js 24 or newer. If another Java version is on your `PATH`, set `JAVA_HOME` to your Java 21 JDK. Start Docker Desktop, then run these commands from PowerShell in the project folder.
 
 ```powershell
-.\scripts\start-dev.ps1
+.\scripts\start-dev.ps1 -Legacy
 # When finished
-.\scripts\stop-dev.ps1
+.\scripts\stop-dev.ps1 -Legacy
 ```
 
 The startup script starts PostgreSQL with Compose when the configured local port is free. It creates an ignored `.env` with a generated development password on first startup if needed. It builds Spring Boot with Maven Wrapper, installs frontend dependencies from the npm lockfile if needed, and waits for the direct and proxied health checks to report `UP`. It opens `http://127.0.0.1:5173` in your default browser. Pass `-NoBrowser` to skip opening the browser.
 
 Copy `.env.example` to `.env` and set `POSTGRES_PASSWORD` before starting if you want to supply your own local settings or connect to an existing PostgreSQL instance. Use plain `KEY=value` entries. Keep the password that matches your existing database. You can set `POSTGRES_PORT` or `SERVER_PORT` to use a different port. The script points Vite at the configured backend port. Spring Boot and Vite listen on loopback when launched by the script.
 
-Run `scripts/start-dev.ps1` again to reuse healthy services it already started. To restart after a configuration change, run `scripts/stop-dev.ps1` followed by `scripts/start-dev.ps1`. Shutdown stops the recorded Java and Vite processes and any PostgreSQL container the script started. It leaves the PostgreSQL volume in place. Backend and frontend logs are in `.dev-runtime/`.
+Run `scripts/start-dev.ps1 -Legacy` again to reuse healthy services it already started. To restart after a configuration change, run `scripts/stop-dev.ps1 -Legacy` followed by `scripts/start-dev.ps1 -Legacy`. Shutdown stops the recorded Java and Vite processes and any PostgreSQL container the script started. It leaves the PostgreSQL volume in place. Backend and frontend logs are in `.dev-runtime/`.
 
 The Windows launcher enables local Stage 7 infrastructure by default and generates local Redis and RabbitMQ credentials in the ignored `.env` when missing. Redis and RabbitMQ bind to loopback at ports 6379 and 5672 by default. RabbitMQ management is local on port 15672 and uses the configured credentials. Set `HEALTHBRIDGE_STAGE7_ENABLED=false` before launching for a Stage 6-style local run. Shutdown preserves the PostgreSQL, MinIO and RabbitMQ volumes and stops only recorded instances.
 
@@ -79,7 +99,7 @@ Insurance results are simulated estimates for demonstration purposes and do not 
 
 ### Try secure medical records
 
-1. Run `./scripts/start-dev.ps1 -NoBrowser` from PowerShell. The script keeps the existing volumes and running containers, builds the pinned MinIO-compatible Silo image if needed, generates local storage credentials in the ignored `.env`, and provisions the private bucket. The S3 API defaults to [port 9000](http://127.0.0.1:9000) and its local console to [port 9001](http://127.0.0.1:9001).
+1. Run `./scripts/start-dev.ps1 -Legacy -NoBrowser` from PowerShell. The script keeps the existing volumes and running containers, builds the pinned MinIO-compatible Silo image if needed, generates local storage credentials in the ignored `.env`, and provisions the private bucket. The S3 API defaults to [port 9000](http://127.0.0.1:9000) and its local console to [port 9001](http://127.0.0.1:9001).
 2. Use synthetic data. To make files available without a scanner in development, set `HEALTHBRIDGE_DEV_SEED=true` and `HEALTHBRIDGE_MEDICAL_DEV_ALLOW_UNSCANNED=true` in the ignored `.env`, then restart. The UI marks these files as development validation only. Alternatively configure a controlled clamd with `HEALTHBRIDGE_CLAMD_HOST`. An unavailable scanner leaves files quarantined outside the explicit development bypass.
 3. Register a patient with an `example.test` address, sign in and open **Medical records**. Create a new record, upload a synthetic PDF, JPEG or PNG, and use **Medical history timeline** or **Record access**. For the optional seeded records account, also set `HEALTHBRIDGE_MEDICAL_DEMO_SEED=true` and a unique `HEALTHBRIDGE_MEDICAL_DEMO_PASSWORD` before provisioning `medical-demo@example.test`.
 4. Verified doctors open **Consultation records** from an assigned appointment and ask the patient for the reference on an individual record. Patients review the request in **Record access**. Check in before drafting a note or prescription, and complete the consultation before publishing. Administrators use their existing local credentials and open **Medical record operations**.
