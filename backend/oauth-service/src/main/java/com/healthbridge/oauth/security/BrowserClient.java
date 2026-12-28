@@ -56,17 +56,25 @@ class BrowserSessionApi {
   private final OAuth2AuthorizedClientRepository sessions;
   private final OAuth2AuthorizationService grants;
   private final IdentityService identities;
+  private final String issuer;
+  private final boolean secureCookies;
 
   BrowserSessionApi(OAuth2AuthorizedClientManager tokens, OAuth2AuthorizedClientRepository sessions,
-                    OAuth2AuthorizationService grants, IdentityService identities) {
+                    OAuth2AuthorizationService grants, IdentityService identities,
+                    @Value("${healthbridge.oauth.issuer}") String issuer,
+                    @Value("${HEALTHBRIDGE_SECURE_COOKIES:true}") boolean secureCookies) {
     this.tokens = tokens;
     this.sessions = sessions;
     this.grants = grants;
     this.identities = identities;
+    this.issuer = issuer.replaceAll("/+$", "");
+    this.secureCookies = secureCookies;
   }
 
   @GetMapping("/api/v1/auth/start")
-  ResponseEntity<Void> start() { return ResponseEntity.status(HttpStatus.FOUND).location(URI.create("/oauth2/authorization/healthbridge")).build(); }
+  ResponseEntity<Void> start() {
+    return ResponseEntity.status(HttpStatus.FOUND).location(URI.create(issuer + "/oauth2/authorization/healthbridge")).build();
+  }
 
   @PostMapping("/api/v1/auth/refresh")
   ResponseEntity<Map<String,String>> refresh(Authentication principal, HttpServletRequest request, HttpServletResponse response) {
@@ -97,6 +105,8 @@ class BrowserSessionApi {
     sessions.removeAuthorizedClient("healthbridge",principal,request,response);
     identities.auditSession(principal.getName(),"LOGOUT");
     new SecurityContextLogoutHandler().logout(request,response,principal);
-    return ResponseEntity.noContent().build();
+    var cleared = ResponseCookie.from("HB_OAUTH_SESSION", "").path("/").maxAge(0)
+        .httpOnly(true).secure(secureCookies).sameSite("Lax").build();
+    return ResponseEntity.noContent().header(HttpHeaders.SET_COOKIE, cleared.toString()).build();
   }
 }

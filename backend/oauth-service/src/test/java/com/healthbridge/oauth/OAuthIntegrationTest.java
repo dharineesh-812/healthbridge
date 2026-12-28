@@ -159,6 +159,69 @@ class OAuthIntegrationTest {
     assertEquals(1,db.queryForObject("SELECT count(*) FROM identity_audit WHERE subject_id=? AND action='PASSWORD_CHANGED'",Integer.class,account.id()));
   }
 
+  @Test void savedAuthorizeRequestSurvivesWellKnownProbesAndDirectSignInRedirectsToAuthStart() throws Exception {
+    String email="redirect-"+UUID.randomUUID()+"@example.test", password=UUID.randomUUID().toString();
+    identities.register(email,password,"PATIENT");
+
+    var start=http.perform(get("/api/v1/auth/start"))
+        .andExpect(status().isFound())
+        .andExpect(redirectedUrl(ISSUER+"/oauth2/authorization/healthbridge"))
+        .andReturn();
+    assertNotNull(start.getResponse().getRedirectedUrl());
+
+    var begin=http.perform(get("/oauth2/authorization/healthbridge"))
+        .andExpect(status().isFound()).andReturn();
+    var session=(MockHttpSession)begin.getRequest().getSession(false);
+    assertNotNull(session);
+    var authUri=URI.create(begin.getResponse().getRedirectedUrl());
+    assertEquals(ISSUER,authUri.getScheme()+"://"+authUri.getAuthority());
+    assertEquals("/oauth2/authorize",authUri.getPath());
+    var authParams=UriComponentsBuilder.fromUri(authUri).build().getQueryParams();
+
+    http.perform(get(authUri).session(session).header("Accept","text/html"))
+        .andExpect(status().isFound())
+        .andExpect(redirectedUrl("/oauth/sign-in"));
+
+    // Unauthenticated probes (such as Chrome DevTools fetching /.well-known/appspecific/...) must not overwrite the saved /oauth2/authorize request.
+    http.perform(get("/.well-known/appspecific/com.chrome.devtools.json").session(session).header("Accept","*/*"))
+        .andExpect(status().isUnauthorized());
+    http.perform(get("/.well-known/appspecific/com.chrome.devtools.json").session(session).header("Accept","text/html"))
+        .andExpect(status().isFound());
+    http.perform(get("/favicon.ico").session(session).header("Accept","*/*"))
+        .andExpect(status().isUnauthorized());
+    http.perform(get("/oauth/nonexistent").session(session).header("Accept","text/html"))
+        .andExpect(status().isFound());
+
+    http.perform(post("/oauth/sign-in").session(session).with(csrf())
+            .param("username",email).param("password","wrong-password-123"))
+        .andExpect(status().isFound())
+        .andExpect(redirectedUrl("/oauth/sign-in?error"));
+
+    var logged=http.perform(post("/oauth/sign-in").session(session).with(csrf())
+            .param("username",email).param("password",password))
+        .andExpect(status().isFound()).andReturn();
+    var afterLogin=URI.create(logged.getResponse().getRedirectedUrl());
+    assertEquals("/oauth2/authorize",afterLogin.getPath());
+
+    var issued=http.perform(get(afterLogin).session(session))
+        .andExpect(status().isFound()).andReturn();
+    var callback=URI.create(issued.getResponse().getRedirectedUrl());
+    assertEquals(REDIRECT,callback.getScheme()+"://"+callback.getAuthority()+callback.getPath());
+    var callbackParams=UriComponentsBuilder.fromUri(callback).build().getQueryParams();
+    assertNotNull(callbackParams.getFirst("code"));
+    assertEquals(authParams.getFirst("state"),callbackParams.getFirst("state"));
+
+    // Direct sign-in without a saved /oauth2/authorize request starts the PKCE flow on the issuer instead of redirecting to "/".
+    http.perform(post("/oauth/sign-in").with(csrf()).param("username",email).param("password",password))
+        .andExpect(status().isFound())
+        .andExpect(redirectedUrl(ISSUER+"/api/v1/auth/start"));
+
+    // Invalid OAuth callback redirects to the frontend error view instead of a backend 404.
+    http.perform(get("/login/oauth2/code/healthbridge").queryParam("code","invalid").queryParam("state","invalid"))
+        .andExpect(status().isFound())
+        .andExpect(redirectedUrl(ISSUER+"/login?error"));
+  }
+
   private String authorize(MockHttpSession session,String challenge) throws Exception {
     String location=http.perform(get("/oauth2/authorize").session(session).queryParam("response_type","code").queryParam("client_id","healthbridge-web")
         .queryParam("redirect_uri",REDIRECT).queryParam("scope","openid healthcare").queryParam("state",UUID.randomUUID().toString())

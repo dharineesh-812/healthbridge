@@ -19,7 +19,7 @@ Patients frequently use separate systems to find care, book consultations, check
 
 ```mermaid
 flowchart LR
-  UI[React / TypeScript] --> Edge[Nginx / Caddy]
+  UI[React / JavaScript] --> Edge[Nginx / Caddy]
   Edge --> OAuth[OAuth Service]
   Edge --> Core[Core Service]
   OAuth --> MySQL[(MySQL)]
@@ -33,7 +33,7 @@ flowchart LR
 
 | Component | Stack and responsibility |
 | --- | --- |
-| Frontend | React, TypeScript, Vite, Tailwind CSS, Axios and TanStack Query |
+| Frontend | React, JavaScript, Vite, Tailwind CSS, Axios and TanStack Query |
 | OAuth Service | Java 21, Spring Boot, Spring Security, OAuth 2.0/OpenID Connect, MySQL and Flyway. Owns identities, authorization grants and signing keys. |
 | Core Service | Java 21, Spring Boot, PostgreSQL and Flyway. Owns healthcare profiles, appointments, insurance, records, consent and research. |
 | Infrastructure | Docker Compose, RabbitMQ, Redis, private S3-compatible storage, Nginx and Caddy |

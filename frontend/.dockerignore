@@ -2,8 +2,8 @@
 !package.json
 !package-lock.json
 !index.html
-!tsconfig*.json
-!vite.config.ts
+!jsconfig.json
+!vite.config.js
 !nginx.conf
 !src/
 !src/**

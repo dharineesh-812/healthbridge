@@ -11,6 +11,7 @@ import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.config.Customizer;
@@ -34,8 +35,13 @@ import org.springframework.security.oauth2.server.authorization.settings.*;
 import org.springframework.security.oauth2.server.authorization.token.*;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
+import org.springframework.security.web.authentication.SavedRequestAwareAuthenticationSuccessHandler;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
+import org.springframework.security.web.savedrequest.HttpSessionRequestCache;
+import org.springframework.security.web.savedrequest.NullRequestCache;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.AndRequestMatcher;
 import org.springframework.security.web.util.matcher.MediaTypeRequestMatcher;
 
 @Configuration
@@ -43,12 +49,23 @@ class OAuthSecurity {
   @Bean
   PasswordEncoder passwords() { return new BCryptPasswordEncoder(12); }
 
+  @Bean
+  HttpSessionRequestCache authorizationRequestCache() {
+    var cache = new HttpSessionRequestCache();
+    cache.setRequestMatcher(new AndRequestMatcher(
+        PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/oauth2/authorize"),
+        new MediaTypeRequestMatcher(MediaType.TEXT_HTML)));
+    return cache;
+  }
+
   @Bean @Order(1)
-  SecurityFilterChain authorizationServer(HttpSecurity http, IdentityRateLimits limits) throws Exception {
+  SecurityFilterChain authorizationServer(HttpSecurity http, IdentityRateLimits limits,
+      HttpSessionRequestCache authorizationRequestCache) throws Exception {
     var configurer = new OAuth2AuthorizationServerConfigurer();
     return http.securityMatcher(configurer.getEndpointsMatcher())
         .addFilterBefore(limits.filter(), org.springframework.security.web.csrf.CsrfFilter.class)
         .with(configurer, config -> config.oidc(Customizer.withDefaults()))
+        .requestCache(cache -> cache.requestCache(authorizationRequestCache))
         .authorizeHttpRequests(requests -> requests.anyRequest().authenticated())
         .exceptionHandling(errors -> errors.defaultAuthenticationEntryPointFor(
             new LoginUrlAuthenticationEntryPoint("/oauth/sign-in"), new MediaTypeRequestMatcher(MediaType.TEXT_HTML)))
@@ -60,16 +77,23 @@ class OAuthSecurity {
   SecurityFilterChain application(HttpSecurity http,
       ClientRegistrationRepository registrations, OAuth2AuthorizedClientRepository authorizedClients,
       IdentityService identities, IdentityRateLimits limits,
+      HttpSessionRequestCache authorizationRequestCache,
+      @Value("${healthbridge.oauth.issuer}") String issuer,
       @Value("${HEALTHBRIDGE_SECURE_COOKIES:true}") boolean secure) throws Exception {
+    String base = issuer.replaceAll("/+$", "");
     var cookie = new CookieCsrfTokenRepository();
     cookie.setCookiePath("/");
     cookie.setCookieCustomizer(builder -> builder.secure(secure).sameSite("Lax"));
     var resolver = new DefaultOAuth2AuthorizationRequestResolver(registrations,"/oauth2/authorization");
     resolver.setAuthorizationRequestCustomizer(OAuth2AuthorizationRequestCustomizers.withPkce());
-    var browserSuccess = new org.springframework.security.web.authentication.SavedRequestAwareAuthenticationSuccessHandler();
-    browserSuccess.setDefaultTargetUrl("/dashboard");
+    var formSuccess = new SavedRequestAwareAuthenticationSuccessHandler();
+    formSuccess.setRequestCache(authorizationRequestCache);
+    formSuccess.setDefaultTargetUrl(base + "/api/v1/auth/start");
+    var browserSuccess = new SavedRequestAwareAuthenticationSuccessHandler();
+    browserSuccess.setDefaultTargetUrl(base + "/dashboard");
     browserSuccess.setAlwaysUseDefaultTargetUrl(true);
     return http.addFilterBefore(limits.filter(),org.springframework.security.web.csrf.CsrfFilter.class)
+        .requestCache(cache -> cache.requestCache(new NullRequestCache()))
         .csrf(csrf -> csrf.csrfTokenRepository(cookie)
             .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
         .authorizeHttpRequests(requests -> requests
@@ -80,10 +104,12 @@ class OAuthSecurity {
             .anyRequest().authenticated())
         .exceptionHandling(errors -> errors.defaultAuthenticationEntryPointFor(
             new org.springframework.security.web.authentication.HttpStatusEntryPoint(org.springframework.http.HttpStatus.UNAUTHORIZED),
-            org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher.withDefaults().matcher("/api/v1/auth/**")))
-        .formLogin(form -> form.loginPage("/oauth/sign-in").loginProcessingUrl("/oauth/sign-in").permitAll())
+            PathPatternRequestMatcher.withDefaults().matcher("/api/v1/auth/**")))
+        .formLogin(form -> form.loginPage("/oauth/sign-in").loginProcessingUrl("/oauth/sign-in")
+            .successHandler(formSuccess).permitAll())
         .oauth2Login(login -> login.authorizationEndpoint(endpoint -> endpoint.authorizationRequestResolver(resolver))
             .authorizedClientRepository(authorizedClients)
+            .failureUrl(base + "/login?error")
             .userInfoEndpoint(info -> info.userAuthoritiesMapper(authorities -> {
               var mapped = new java.util.HashSet<org.springframework.security.core.GrantedAuthority>(authorities);
               for (var authority : authorities) {
@@ -97,7 +123,8 @@ class OAuthSecurity {
               identities.auditSession(authentication.getName(),"LOGIN_SUCCEEDED");
               browserSuccess.onAuthenticationSuccess(request,response,authentication);
             }))
-        .logout(logout -> logout.logoutUrl("/oauth/sign-out").invalidateHttpSession(true).deleteCookies("HB_OAUTH_SESSION"))
+        .logout(logout -> logout.logoutUrl("/oauth/sign-out").invalidateHttpSession(true)
+            .deleteCookies("HB_OAUTH_SESSION").logoutSuccessUrl(base + "/login"))
         .build();
   }
 
