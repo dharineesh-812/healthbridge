@@ -17,5 +17,5 @@ USER 10001:10001
 ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=65.0 -Duser.timezone=UTC"
 EXPOSE 8081
 HEALTHCHECK --interval=15s --timeout=4s --start-period=45s --retries=8 \
-  CMD wget -q -O /dev/null http://127.0.0.1:8081/actuator/health/readiness || exit 1
+  CMD wget -q -O /dev/null http://127.0.0.1:${PORT:-8081}/actuator/health/readiness || exit 1
 ENTRYPOINT ["java","-jar","/app/oauth.jar"]

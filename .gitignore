@@ -1,6 +1,7 @@
 **/target/
 *.class
 /.dev-runtime/
+/.vercel/
 **/node_modules/
 **/dist/
 **/coverage/

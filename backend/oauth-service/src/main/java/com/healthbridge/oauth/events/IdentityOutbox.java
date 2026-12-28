@@ -35,14 +35,23 @@ class IdentityOutbox {
   void publish() {
     List<Pending> batch = transactions.execute(status -> {
       String lease = UUID.randomUUID().toString();
-      var rows = db.query("""
+      var candidates = db.query("""
           SELECT id,event_type,payload,JSON_UNQUOTE(JSON_EXTRACT(payload,'$.correlationId')),attempts FROM identity_outbox
           WHERE published_at IS NULL AND next_attempt_at<=CURRENT_TIMESTAMP(6)
             AND (lease_until IS NULL OR lease_until < CURRENT_TIMESTAMP(6))
-          ORDER BY created_at,id LIMIT 10 FOR UPDATE SKIP LOCKED
+          ORDER BY created_at,id LIMIT 10
           """, (row,index) -> new Pending(row.getString(1), row.getString(2), row.getString(3), row.getString(4), row.getInt(5), lease));
-      for (var row : rows) db.update("UPDATE identity_outbox SET lease_id=?, lease_until=DATE_ADD(CURRENT_TIMESTAMP(6), INTERVAL 90 SECOND) WHERE id=?", lease,row.id());
-      return rows;
+      // Atomic conditional lease works on both MySQL 8.4 and TiDB Cloud Starter (which lacks FOR UPDATE SKIP LOCKED).
+      var leased = new java.util.ArrayList<Pending>(candidates.size());
+      for (var row : candidates) {
+        int claimed = db.update("""
+            UPDATE identity_outbox SET lease_id=?, lease_until=DATE_ADD(CURRENT_TIMESTAMP(6), INTERVAL 90 SECOND)
+            WHERE id=? AND published_at IS NULL AND next_attempt_at<=CURRENT_TIMESTAMP(6)
+              AND (lease_until IS NULL OR lease_until < CURRENT_TIMESTAMP(6))
+            """, lease, row.id());
+        if (claimed == 1) leased.add(row);
+      }
+      return leased;
     });
     if (batch == null) return;
     for (var row : batch) {

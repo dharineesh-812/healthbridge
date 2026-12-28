@@ -29,10 +29,12 @@ class CoreSecurity {
   @Bean
   JwtDecoder coreJwtDecoder(@Value("${healthbridge.oauth.issuer}") String issuer,
                             @Value("${healthbridge.oauth.jwks}") String jwks,
-                            @Value("${healthbridge.oauth.audience}") String audience) {
+                            @Value("${healthbridge.oauth.audience}") String audience,
+                            @Value("${HEALTHBRIDGE_OAUTH_CONNECT_TIMEOUT:2s}") Duration connectTimeout,
+                            @Value("${HEALTHBRIDGE_OAUTH_READ_TIMEOUT:3s}") Duration readTimeout) {
     var factory = new SimpleClientHttpRequestFactory();
-    factory.setConnectTimeout(Duration.ofSeconds(2));
-    factory.setReadTimeout(Duration.ofSeconds(3));
+    factory.setConnectTimeout(boundDuration(connectTimeout, Duration.ofSeconds(30)));
+    factory.setReadTimeout(boundDuration(readTimeout, Duration.ofSeconds(30)));
     var decoder = NimbusJwtDecoder.withJwkSetUri(jwks).jwsAlgorithm(SignatureAlgorithm.RS256)
         .restOperations(new RestTemplate(factory)).build();
     OAuth2TokenValidator<Jwt> audienceValidator = jwt -> jwt.getAudience()!=null && jwt.getAudience().contains(audience)
@@ -42,11 +44,20 @@ class CoreSecurity {
     return decoder;
   }
 
+  private static Duration boundDuration(Duration value, Duration max) {
+    if (value == null || value.isZero() || value.isNegative()) return Duration.ofSeconds(2);
+    return value.compareTo(max) > 0 ? max : value;
+  }
+
   @Bean
   SecurityFilterChain coreSecurityFilterChain(HttpSecurity http, JwtDecoder decoder, JdbcTemplate db,
                                   EndpointRateLimiter limits,
       @Value("${HEALTHBRIDGE_CORE_INTROSPECTION_URI}") String introspectionUri,
       @Value("${HEALTHBRIDGE_CORE_INTROSPECTION_SECRET}") String introspectionSecret,
+      @Value("${HEALTHBRIDGE_OAUTH_CONNECT_TIMEOUT:2s}") Duration connectTimeout,
+      @Value("${HEALTHBRIDGE_OAUTH_READ_TIMEOUT:3s}") Duration readTimeout,
+      @Value("${HEALTHBRIDGE_OAUTH_INTROSPECTION_MAX_ATTEMPTS:1}") int maxAttempts,
+      @Value("${HEALTHBRIDGE_OAUTH_INTROSPECTION_RETRY_DELAY:1500ms}") Duration retryDelay,
       @Value("${HEALTHBRIDGE_SECURE_COOKIES:true}") boolean secure,
       @Value("${healthbridge.public-demo.read-only:false}") boolean readOnly) throws Exception {
     var cookie = new CookieCsrfTokenRepository();
@@ -57,7 +68,11 @@ class CoreSecurity {
         .csrf(csrf -> csrf.csrfTokenRepository(cookie).csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
         .addFilterAfter(limits.filter(), BearerTokenAuthenticationFilter.class)
         .addFilterAfter(new CoreOnboardingCheck(db), BearerTokenAuthenticationFilter.class)
-        .addFilterAfter(new SensitiveIdentityCheck(introspectionUri,introspectionSecret), BearerTokenAuthenticationFilter.class)
+        .addFilterAfter(new SensitiveIdentityCheck(introspectionUri,introspectionSecret,
+            boundDuration(connectTimeout, Duration.ofSeconds(30)),
+            boundDuration(readTimeout, Duration.ofSeconds(30)),
+            Math.max(1, Math.min(3, maxAttempts)),
+            boundDuration(retryDelay, Duration.ofSeconds(5))), BearerTokenAuthenticationFilter.class)
         .authorizeHttpRequests(access -> {
           if (readOnly) {
             access.requestMatchers(HttpMethod.POST,"/api/v1/discovery/match").permitAll();

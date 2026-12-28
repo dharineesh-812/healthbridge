@@ -1,5 +1,5 @@
 server:
-  port: ${HEALTHBRIDGE_CORE_PORT:8082}
+  port: ${PORT:${HEALTHBRIDGE_CORE_PORT:8082}}
 healthbridge:
   oauth:
     issuer: ${HEALTHBRIDGE_OAUTH_ISSUER}

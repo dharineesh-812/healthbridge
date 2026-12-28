@@ -1,0 +1,160 @@
+# Render Blueprint for HealthBridge two-service deployment (Free-tier draft).
+# Do NOT deploy paid databases or disks here; configure external managed free tiers via sync:false env vars.
+# Replace placeholder URLs with your actual Vercel and Render HTTPS URLs before deploying.
+# Note: Free web services have 512 MB RAM, ~0.1 CPU, 15-min idle spin-down, and share 750 hrs/month per workspace.
+# See docs/VERCEL_RENDER_DEPLOYMENT.md for measured memory usage and cold-start timeout caveats.
+
+services:
+  - type: web
+    name: healthbridge-oauth
+    runtime: docker
+    plan: free
+    region: oregon
+    branch: main
+    dockerContext: .
+    dockerfilePath: backend/oauth-service/Dockerfile
+    healthCheckPath: /actuator/health/readiness
+    autoDeploy: false
+    envVars:
+      - key: JAVA_TOOL_OPTIONS
+        value: "-Xms64m -Xmx192m -XX:MaxMetaspaceSize=160m -XX:ReservedCodeCacheSize=48m -XX:+UseSerialGC -Xss512k -Duser.timezone=UTC"
+      - key: SERVER_TOMCAT_THREADS_MAX
+        value: "20"
+      - key: SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE
+        value: "4"
+      - key: HEALTHBRIDGE_SECURE_COOKIES
+        value: "true"
+      - key: HEALTHBRIDGE_OAUTH_ACTIVE_KEY
+        value: "healthbridge-identity-1"
+      - key: HEALTHBRIDGE_OAUTH_KEYSTORE
+        value: "/etc/secrets/signing.p12"
+      - key: HEALTHBRIDGE_IDENTITY_EVENTS_ENABLED
+        value: "true"
+      - key: SPRING_RABBITMQ_SSL_ENABLED
+        value: "true"
+      - key: RABBITMQ_PORT
+        value: "5671"
+      # Provide actual URLs and rotated secrets in the Render dashboard (never commit secrets).
+      - key: HEALTHBRIDGE_AUTH_DATABASE_URL
+        sync: false
+      - key: HEALTHBRIDGE_AUTH_DB_USER
+        sync: false
+      - key: HEALTHBRIDGE_AUTH_DB_PASSWORD
+        sync: false
+      - key: HEALTHBRIDGE_OAUTH_ISSUER
+        sync: false
+      - key: HEALTHBRIDGE_OAUTH_INTERNAL_URL
+        sync: false
+      - key: HEALTHBRIDGE_OAUTH_REDIRECT_URI
+        sync: false
+      - key: HEALTHBRIDGE_OAUTH_KEYSTORE_PASSWORD
+        sync: false
+      - key: HEALTHBRIDGE_OAUTH_CLIENT_SECRET
+        sync: false
+      - key: HEALTHBRIDGE_CORE_INTROSPECTION_SECRET
+        sync: false
+      - key: HEALTHBRIDGE_ADMIN_EMAIL
+        sync: false
+      - key: HEALTHBRIDGE_ADMIN_PASSWORD
+        sync: false
+      - key: RABBITMQ_HOST
+        sync: false
+      - key: RABBITMQ_USERNAME
+        sync: false
+      - key: RABBITMQ_PASSWORD
+        sync: false
+      - key: RABBITMQ_VHOST
+        sync: false
+
+  - type: web
+    name: healthbridge-core
+    runtime: docker
+    plan: free
+    region: oregon
+    branch: main
+    dockerContext: .
+    dockerfilePath: backend/core-service/Dockerfile
+    healthCheckPath: /api/v1/health/readiness
+    autoDeploy: false
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: "split-core,production"
+      - key: JAVA_TOOL_OPTIONS
+        value: "-Xms64m -Xmx192m -XX:MaxMetaspaceSize=192m -XX:ReservedCodeCacheSize=48m -XX:+UseSerialGC -Xss512k -Duser.timezone=UTC"
+      - key: SERVER_TOMCAT_THREADS_MAX
+        value: "20"
+      - key: HEALTHBRIDGE_DB_POOL_MAX
+        value: "4"
+      - key: SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE
+        value: "1"
+      - key: HEALTHBRIDGE_SECURE_COOKIES
+        value: "true"
+      - key: HEALTHBRIDGE_STAGE7_ENABLED
+        value: "true"
+      - key: HEALTHBRIDGE_LOG_FORMAT
+        value: "ecs"
+      - key: HEALTHBRIDGE_OAUTH_CONNECT_TIMEOUT
+        value: "10s"
+      - key: HEALTHBRIDGE_OAUTH_READ_TIMEOUT
+        value: "20s"
+      - key: HEALTHBRIDGE_OAUTH_INTROSPECTION_MAX_ATTEMPTS
+        value: "2"
+      - key: HEALTHBRIDGE_OAUTH_INTROSPECTION_RETRY_DELAY
+        value: "1500ms"
+      - key: HEALTHBRIDGE_MEDICAL_MAX_FILE_SIZE
+        value: "4MB"
+      - key: HEALTHBRIDGE_MEDICAL_MAX_REQUEST_SIZE
+        value: "4500KB"
+      - key: REDIS_CONNECT_TIMEOUT
+        value: "3000ms"
+      - key: REDIS_COMMAND_TIMEOUT
+        value: "2000ms"
+      - key: SPRING_DATA_REDIS_SSL_ENABLED
+        value: "true"
+      - key: SPRING_RABBITMQ_SSL_ENABLED
+        value: "true"
+      - key: RABBITMQ_PORT
+        value: "5671"
+      # Provide actual URLs and rotated secrets in the Render dashboard (never commit secrets).
+      - key: HEALTHBRIDGE_PUBLIC_URL
+        sync: false
+      - key: HEALTHBRIDGE_OAUTH_ISSUER
+        sync: false
+      - key: HEALTHBRIDGE_OAUTH_JWKS_URI
+        sync: false
+      - key: HEALTHBRIDGE_CORE_INTROSPECTION_URI
+        sync: false
+      - key: HEALTHBRIDGE_CORE_INTROSPECTION_SECRET
+        sync: false
+      - key: HEALTHBRIDGE_DATABASE_URL
+        sync: false
+      - key: POSTGRES_USER
+        sync: false
+      - key: POSTGRES_PASSWORD
+        sync: false
+      - key: HEALTHBRIDGE_INSURANCE_POLICY_KEY
+        sync: false
+      - key: REDIS_HOST
+        sync: false
+      - key: REDIS_PORT
+        sync: false
+      - key: SPRING_DATA_REDIS_USERNAME
+        sync: false
+      - key: REDIS_PASSWORD
+        sync: false
+      - key: RABBITMQ_HOST
+        sync: false
+      - key: RABBITMQ_USERNAME
+        sync: false
+      - key: RABBITMQ_PASSWORD
+        sync: false
+      - key: RABBITMQ_VHOST
+        sync: false
+      - key: MINIO_ENDPOINT
+        sync: false
+      - key: MINIO_ACCESS_KEY
+        sync: false
+      - key: MINIO_SECRET_KEY
+        sync: false
+      - key: MINIO_MEDICAL_RECORDS_BUCKET
+        sync: false
