@@ -1,2 +1,2 @@
-FROM rabbitmq:4.1-management@sha256:8544248931ca3c51b79ca06378b4124b567541e700f69ee257f649d53d42eb9b
+FROM rabbitmq:4.4-management@sha256:55a4d0c7057da93a9888eaba861745a673c863b6fd161e2bb01f0de4802c1df5
 RUN apt-get update && apt-get upgrade --yes && rm -rf /var/lib/apt/lists/*
